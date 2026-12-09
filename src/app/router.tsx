@@ -73,8 +73,14 @@ const gymRoute = createRoute({
   component: lazyRouteComponent(() => import('./GymRoute'), 'GymRoute'),
 })
 
+const settingsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/settings',
+  component: lazyRouteComponent(() => import('./SettingsRoute'), 'SettingsRoute'),
+})
+
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, viewRoute, listRoute, gymRoute]),
+  routeTree: rootRoute.addChildren([indexRoute, viewRoute, listRoute, gymRoute, settingsRoute]),
 })
 
 declare module '@tanstack/react-router' {

@@ -1,5 +1,7 @@
 import { Outlet } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useTaskReminderSync } from '@/features/reminders'
+import { useTasks } from '@/features/tasks'
 import { Sidebar } from './Sidebar'
 import { ShellContext } from './shellContext'
 
@@ -8,6 +10,7 @@ const isDesktop = () => matchMedia('(min-width: 1024px)').matches
 export const AppShell = () => {
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  useTaskReminderSync(useTasks().data)
 
   const shell = {
     toggleSidebar: () => (isDesktop() ? setCollapsed((c) => !c) : setDrawerOpen((o) => !o)),

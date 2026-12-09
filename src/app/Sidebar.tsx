@@ -8,6 +8,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  Settings,
   Sun,
   type LucideIcon,
 } from 'lucide-react'
@@ -111,7 +112,11 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
         </button>
       )}
 
-      <div className="mt-auto flex gap-1 border-t border-line pt-2">
+      <Link to="/settings" onClick={onNavigate} className={`${ITEM} mt-auto`} activeProps={ACTIVE}>
+        <Settings className="size-5" aria-hidden />
+        Settings
+      </Link>
+      <div className="flex gap-1 border-t border-line pt-2">
         <button type="button" onClick={toggle} className={`${ITEM} flex-1`}>
           {theme === 'dark' ? <Sun className="size-5" aria-hidden /> : <Moon className="size-5" aria-hidden />}
           {theme === 'dark' ? 'Light mode' : 'Dark mode'}

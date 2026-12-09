@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f0f0f3;
+  --border: #e4e4e9;
+  --fg: #1c1c22;
+  --muted: #6e6e7a;
+  --accent: #4772fa;
+  --danger: #e5484d;
+  --prio-high: #e5484d;
+  --prio-medium: #f5a524;
+  --prio-low: #4772fa;
+  --prio-none: #a1a1aa;
+}
+.dark {
+  --bg: #121214;
+  --surface: #1b1b1f;
+  --surface-2: #26262b;
+  --border: #2e2e35;
+  --fg: #ececf1;
+  --muted: #9a9aa6;
+  --accent: #6b8cff;
+  --danger: #ff6369;
+  --prio-high: #ff6369;
+  --prio-medium: #ffc53d;
+  --prio-low: #6b8cff;
+  --prio-none: #71717a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--border);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-prio-high: var(--prio-high);
+  --color-prio-medium: var(--prio-medium);
+  --color-prio-low: var(--prio-low);
+  --color-prio-none: var(--prio-none);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: env(safe-area-inset-bottom); }

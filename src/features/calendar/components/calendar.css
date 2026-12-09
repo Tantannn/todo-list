@@ -1,0 +1,47 @@
+/* Map FullCalendar's theme variables onto app tokens so light/dark both follow `.dark`. */
+.cal-root {
+  --fc-page-bg-color: var(--bg);
+  --fc-neutral-bg-color: var(--surface-2);
+  --fc-neutral-text-color: var(--muted);
+  --fc-border-color: var(--border);
+  --fc-button-text-color: var(--fg);
+  --fc-button-bg-color: var(--surface);
+  --fc-button-border-color: var(--border);
+  --fc-button-hover-bg-color: var(--surface-2);
+  --fc-button-hover-border-color: var(--border);
+  --fc-button-active-bg-color: var(--surface-2);
+  --fc-button-active-border-color: var(--accent);
+  --fc-event-bg-color: var(--accent);
+  --fc-event-border-color: var(--accent);
+  --fc-event-text-color: var(--bg);
+  --fc-today-bg-color: color-mix(in oklab, var(--accent) 12%, transparent);
+  --fc-now-indicator-color: var(--danger);
+  --fc-list-event-hover-bg-color: var(--surface-2);
+  --fc-highlight-color: color-mix(in oklab, var(--accent) 20%, transparent);
+  color: var(--fg);
+}
+
+.cal-root .fc-event.cal-prio-none {
+  --fc-event-bg-color: var(--surface-2);
+  --fc-event-border-color: var(--border);
+  --fc-event-text-color: var(--fg);
+}
+.cal-root .fc-event.cal-prio-low {
+  --fc-event-bg-color: color-mix(in oklab, var(--accent) 45%, var(--surface));
+  --fc-event-border-color: var(--accent);
+}
+.cal-root .fc-event.cal-prio-medium {
+  --fc-event-bg-color: var(--accent);
+  --fc-event-border-color: var(--accent);
+}
+.cal-root .fc-event.cal-prio-high {
+  --fc-event-bg-color: var(--danger);
+  --fc-event-border-color: var(--danger);
+}
+.cal-root .fc-event.cal-done {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.cal-root .fc-event {
+  cursor: pointer;
+}

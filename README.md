@@ -59,7 +59,9 @@ Layering: `app → features → core`. Features import each other only through t
 
 - [x] **Phase 1–3:** Tasks, lists, recurrence, AI breakdown, gym tracker, auth, Firestore sync
 - [x] **Phase 4:** Android APK and phone reminders (code done; needs testing on a real phone)
+- [x] **Phase 4.5:** TickTick-style tasks (right-click menu, skip, collapse, drag reorder, inline rename, tags), habits, calendar (FullCalendar), gym weekly plan / targets / last-time hints / progress chart (Recharts)
 - [ ] **Phase 5:** Daily diary
+- [ ] **Phase 6:** Google sign-in (native plugin) + Google Calendar sync
 - [ ] **Later:** see [Ideas](#ideas)
 
 ## Next up (todo)
@@ -69,7 +71,8 @@ Layering: `app → features → core`. Features import each other only through t
 3. [ ] Check Google sign-in works inside the app (see note under Build the APK).
 4. [ ] App icon and splash screen (`npx @capacitor/assets generate` from a 1024×1024 `assets/icon.png`).
 5. [ ] Commit Phase 4 and push to GitHub.
-6. [ ] Start Phase 5: the diary. Write `diaryLogic.ts` (day keys, streaks) and its tests first.
+6. [ ] Click through the new features on web and phone: right-click/long-press menu, drag reorder (touch), #tags in quick add, habits streaks, calendar drag-to-reschedule, gym weekly plan.
+7. [ ] Start Phase 5: the diary. Write `diaryLogic.ts` (day keys, streaks) and its tests first.
 
 ### Phase 4: Android APK and daily reminders
 

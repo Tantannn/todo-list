@@ -5,15 +5,15 @@ import { useShell } from './shellContext'
 const route = getRouteApi('/gym')
 
 export const GymRoute = () => {
-  const { tab, template } = route.useSearch()
+  const { tab, routine, day } = route.useSearch()
   const navigate = route.useNavigate()
   const { toggleSidebar } = useShell()
 
   return (
     <GymPage
       tab={tab}
-      templateId={template}
-      onNavigate={(nextTab, templateId) => navigate({ search: { tab: nextTab, template: templateId } })}
+      location={{ routineId: routine, dayId: day }}
+      onNavigate={(nextTab, loc) => navigate({ search: { tab: nextTab, routine: loc?.routineId, day: loc?.dayId } })}
       onMenu={toggleSidebar}
     />
   )

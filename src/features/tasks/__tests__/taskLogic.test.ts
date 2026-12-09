@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completionPatch, filterForView, groupTasks } from '../taskLogic'
+import { completionPatch, filterForView, groupTasks, reschedulePatch, skipPatch } from '../taskLogic'
 import type { Task } from '../types'
 
 const TODAY = new Date(2026, 11, 9, 12)
@@ -15,6 +15,8 @@ const task = (over: Partial<Task>): Task => ({
   completedAt: null,
   rrule: null,
   subtasks: [],
+  tags: [],
+  sortOrder: 0,
   createdAt: '2026-01-01T00:00:00Z',
   updatedAt: '2026-01-01T00:00:00Z',
   ...over,
@@ -59,6 +61,11 @@ describe('filterForView', () => {
     expect(titles({ kind: 'smart', view: 'completed' })).toEqual(['done'])
     expect(titles({ kind: 'list', listId: 'L1' })).toEqual(['listed'])
   })
+
+  it('filters open tasks by tag', () => {
+    const tagged = [task({ title: 'a', tags: ['work'] }), task({ title: 'b', tags: ['work'], isCompleted: true })]
+    expect(filterForView(tagged, { kind: 'tag', tag: 'work' }, TODAY).map((t) => t.title)).toEqual(['a'])
+  })
 })
 
 describe('completionPatch', () => {
@@ -82,5 +89,40 @@ describe('completionPatch', () => {
       isCompleted: false,
       completedAt: null,
     })
+  })
+})
+
+describe('groupTasks manual order', () => {
+  it('sorts by sortOrder within a group before priority', () => {
+    const [g] = groupTasks(
+      [task({ title: 'b', priority: 'high', sortOrder: 2 }), task({ title: 'a', sortOrder: 1 })],
+      TODAY,
+    )
+    expect(g.tasks.map((t) => t.title)).toEqual(['a', 'b'])
+  })
+})
+
+describe('skipPatch', () => {
+  it('moves a recurring task to the next occurrence without completing', () => {
+    const patch = skipPatch(task({ dueDate: '2026-12-09', rrule: 'FREQ=WEEKLY' }), TODAY)
+    expect(patch).toMatchObject({ dueDate: '2026-12-16' })
+    expect(patch?.isCompleted).toBeUndefined()
+  })
+
+  it('returns null for non-repeating tasks', () => {
+    expect(skipPatch(task({ dueDate: '2026-12-09' }), TODAY)).toBeNull()
+  })
+})
+
+describe('reschedulePatch', () => {
+  it('sets all-day dates relative to today and clears', () => {
+    expect(reschedulePatch(task({}), 1, TODAY)).toEqual({ dueDate: '2026-12-10' })
+    expect(reschedulePatch(task({ dueDate: '2026-12-01' }), null, TODAY)).toEqual({ dueDate: null })
+  })
+
+  it('keeps the time of a timed task', () => {
+    const timed = new Date(2026, 11, 1, 9, 30).toISOString()
+    const { dueDate } = reschedulePatch(task({ dueDate: timed }), 0, TODAY)
+    expect(dueDate).toBe(new Date(2026, 11, 9, 9, 30).toISOString())
   })
 })

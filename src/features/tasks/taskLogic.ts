@@ -1,4 +1,4 @@
-import { addDays, dueDayKey, toDayKey } from '@/core/dates'
+import { addDays, dueDayKey, fromInputs, toDayKey, toTimeInput } from '@/core/dates'
 import { nextOccurrence } from './recurrence'
 import { PRIORITIES, type Task, type TaskPatch, type ViewKey } from './types'
 
@@ -17,8 +17,22 @@ export const completionPatch = (task: Task, now = new Date()): TaskPatch => {
   return { isCompleted: true, completedAt: stamp, updatedAt: stamp }
 }
 
+/** Skip this occurrence: move to the next one without completing. Null if not repeating/ended. */
+export const skipPatch = (task: Task, now = new Date()): TaskPatch | null => {
+  const next = task.rrule ? nextOccurrence(task.rrule, task.dueDate, now) : null
+  return next ? { dueDate: next, updatedAt: now.toISOString() } : null
+}
+
+/** Due `days` from today (null clears), keeping the task's time of day if it has one. */
+export const reschedulePatch = (task: Task, days: number | null, today = new Date()): TaskPatch => {
+  if (days === null) return { dueDate: null }
+  const time = task.dueDate ? toTimeInput(task.dueDate) : ''
+  return { dueDate: fromInputs(toDayKey(addDays(today, days)), time) }
+}
+
 export const filterForView = (tasks: readonly Task[], view: ViewKey, today = new Date()): Task[] => {
   if (view.kind === 'list') return tasks.filter((t) => !t.isCompleted && t.listId === view.listId)
+  if (view.kind === 'tag') return tasks.filter((t) => !t.isCompleted && t.tags.includes(view.tag))
   const todayKey = toDayKey(today)
   const weekKey = toDayKey(addDays(today, 7))
   switch (view.view) {
@@ -47,7 +61,8 @@ const GROUP_LABELS = {
 
 const priorityRank = (t: Task) => PRIORITIES.length - PRIORITIES.indexOf(t.priority)
 
-const byDueThenPriority = (a: Task, b: Task) =>
+const byManualOrder = (a: Task, b: Task) =>
+  a.sortOrder - b.sortOrder ||
   (a.dueDate ?? '').localeCompare(b.dueDate ?? '') ||
   priorityRank(a) - priorityRank(b) ||
   a.createdAt.localeCompare(b.createdAt)
@@ -65,6 +80,6 @@ export const groupTasks = (tasks: readonly Task[], today = new Date()): TaskGrou
   const buckets: Record<GroupId, Task[]> = { overdue: [], today: [], upcoming: [], noDate: [] }
   for (const t of tasks) buckets[groupOf(t, todayKey)].push(t)
   return (Object.keys(GROUP_LABELS) as GroupId[])
-    .map((id) => ({ id, label: GROUP_LABELS[id], tasks: buckets[id].sort(byDueThenPriority) }))
+    .map((id) => ({ id, label: GROUP_LABELS[id], tasks: buckets[id].sort(byManualOrder) }))
     .filter((g) => g.tasks.length > 0)
 }

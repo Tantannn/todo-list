@@ -1,23 +1,35 @@
 import { Plus } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { AnimatePresence } from 'motion/react'
+import { useState } from 'react'
 import { useUid } from '@/features/auth'
 import { setActiveSession } from '../../activeSessionStore'
 import { saveWorkout } from '../../gymRepo'
 import {
-  addExercise,
+  addExercises,
   addSet,
+  adjustRest,
+  countUndoneSets,
   finishSession,
   formatDuration,
   lastPerformance,
   removeExercise,
   removeSet,
-  restDeadline,
+  reorderSessionExercises,
+  replaceSessionExercise,
+  setRestSec,
+  startRest,
   updateSet,
+  type Rest,
 } from '../../sessionLogic'
-import type { ActiveSession, Workout, WorkoutSet } from '../../types'
+import type { ActiveSession, Workout, WorkoutExercise, WorkoutSet } from '../../types'
+import { moveItem } from '../../routineLogic'
 import { useTick } from '../../useTick'
+import { SortableList } from '../exercise-card/SortableList'
+import { ExercisePicker } from '../picker/ExercisePicker'
 import { ExerciseCard } from './ExerciseCard'
-import { RestTimer } from './RestTimer'
+import { RestBar } from './RestBar'
+
+type Picking = { readonly kind: 'add' } | { readonly kind: 'replace'; readonly exercise: WorkoutExercise }
 
 type Props = {
   readonly session: ActiveSession
@@ -25,41 +37,27 @@ type Props = {
   readonly onFinished: () => void
 }
 
-const DEFAULT_REST_SEC = 90
-
 export const ActiveSessionView = ({ session, history, onFinished }: Props) => {
   const uid = useUid()
   const now = useTick()
-  const [restSec, setRestSec] = useState(DEFAULT_REST_SEC)
-  const [restEndsAt, setRestEndsAt] = useState<number | null>(null)
-  const [newExercise, setNewExercise] = useState('')
+  const [rest, setRest] = useState<Rest | null>(null)
+  const [picking, setPicking] = useState<Picking | null>(null)
 
   const elapsedSec = Math.max(0, Math.floor((now - new Date(session.startedAt).getTime()) / 1000))
   const update = (next: ActiveSession) => setActiveSession(uid, next)
 
-  const startRest = (seconds: number) => {
-    setRestSec(seconds)
-    setRestEndsAt(restDeadline(seconds))
-  }
-
-  const changeSet = (exerciseId: string, setId: string, patch: Partial<Omit<WorkoutSet, 'id'>>) => {
-    update(updateSet(session, exerciseId, setId, patch))
-    if (patch.isDone) startRest(restSec)
-  }
-
-  const submitExercise = (e: FormEvent) => {
-    e.preventDefault()
-    const name = newExercise.trim()
-    if (!name) return
-    update(addExercise(session, name))
-    setNewExercise('')
+  const changeSet = (ex: WorkoutExercise, setId: string, patch: Partial<Omit<WorkoutSet, 'id'>>) => {
+    update(updateSet(session, ex.id, setId, patch))
+    if (patch.isDone && ex.restSec > 0) setRest(startRest(ex.name, ex.restSec))
   }
 
   const finish = () => {
+    const undone = countUndoneSets(session)
+    if (undone > 0 && !confirm(`${undone} set${undone === 1 ? ' is' : 's are'} not ticked and won't be saved. Finish anyway?`))
+      return
     const workout = finishSession(session)
     if (workout.exercises.length === 0) {
-      if (!confirm('No sets are checked as done. Discard this workout?')) return
-      setActiveSession(uid, null)
+      if (confirm('No sets are ticked, so there is nothing to save. Discard this workout?')) setActiveSession(uid, null)
       return
     }
     saveWorkout(uid, workout)
@@ -73,6 +71,11 @@ export const ActiveSessionView = ({ session, history, onFinished }: Props) => {
 
   return (
     <div className="flex min-h-full flex-col">
+      <AnimatePresence>
+        {rest && (
+          <RestBar rest={rest} onAdjust={(delta) => setRest(adjustRest(rest, delta))} onSkip={() => setRest(null)} />
+        )}
+      </AnimatePresence>
       <header className="flex items-center gap-2 py-2">
         <input
           value={session.name}
@@ -83,45 +86,70 @@ export const ActiveSessionView = ({ session, history, onFinished }: Props) => {
         <span className="font-mono text-muted tabular-nums" aria-label="Elapsed time">
           {formatDuration(elapsedSec)}
         </span>
+        <button type="button" onClick={finish} className="h-11 rounded-lg bg-accent px-4 font-medium text-white">
+          Finish
+        </button>
       </header>
 
       <div className="flex-1 space-y-3 pb-4">
-        {session.exercises.map((ex) => (
-          <ExerciseCard
-            key={ex.id}
-            exercise={ex}
-            lastSets={lastPerformance(history, ex.name)}
-            onSetChange={(setId, patch) => changeSet(ex.id, setId, patch)}
-            onAddSet={() => update(addSet(session, ex.id))}
-            onRemoveSet={(setId) => update(removeSet(session, ex.id, setId))}
-            onRemove={() => update(removeExercise(session, ex.id))}
-          />
-        ))}
+        {session.exercises.length === 0 && <p className="p-4 text-center text-muted">Add an exercise to begin.</p>}
+        <SortableList
+          items={session.exercises}
+          label="Workout exercises"
+          onReorder={(activeId, overId) => update(reorderSessionExercises(session, activeId, overId))}
+          renderItem={(ex, i, handle) => (
+            <ExerciseCard
+              exercise={ex}
+              lastSets={lastPerformance(history, ex)}
+              handle={handle}
+              actions={{
+                isFirst: i === 0,
+                isLast: i === session.exercises.length - 1,
+                onReplace: () => setPicking({ kind: 'replace', exercise: ex }),
+                onMove: (delta) => update({ ...session, exercises: moveItem(session.exercises, i, delta) }),
+                onRemove: () => update(removeExercise(session, ex.id)),
+              }}
+              onSetChange={(setId, patch) => changeSet(ex, setId, patch)}
+              onRestChange={(sec) => update(setRestSec(session, ex.id, sec))}
+              onAddSet={() => update(addSet(session, ex.id))}
+              onRemoveSet={(setId) => update(removeSet(session, ex.id, setId))}
+            />
+          )}
+        />
 
-        <form onSubmit={submitExercise} className="flex items-center gap-2 rounded-xl bg-surface-2 px-3">
-          <Plus className="size-5 text-muted" aria-hidden />
-          <input
-            value={newExercise}
-            onChange={(e) => setNewExercise(e.target.value)}
-            placeholder="Add exercise"
-            aria-label="New exercise name"
-            enterKeyHint="done"
-            className="h-12 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
-          />
-        </form>
+        <button
+          type="button"
+          onClick={() => setPicking({ kind: 'add' })}
+          className="flex h-12 w-full items-center justify-center gap-1 rounded-xl bg-surface-2 text-accent"
+        >
+          <Plus className="size-4" aria-hidden /> Add exercise
+        </button>
 
-        <div className="flex gap-2 pt-2">
-          <button type="button" onClick={discard} className="h-11 flex-1 rounded-lg border border-line text-danger">
-            Discard
-          </button>
-          <button type="button" onClick={finish} className="h-11 flex-[2] rounded-lg bg-accent font-medium text-white">
-            Finish Workout
-          </button>
-        </div>
+        <button type="button" onClick={discard} className="h-11 w-full rounded-lg border border-line text-danger">
+          Discard workout
+        </button>
       </div>
 
-      {restEndsAt !== null && (
-        <RestTimer endsAt={restEndsAt} onRestart={startRest} onDismiss={() => setRestEndsAt(null)} />
+      {picking?.kind === 'add' && (
+        <ExercisePicker
+          mode="add"
+          onClose={() => setPicking(null)}
+          onAdd={(picks) => {
+            update(addExercises(session, picks))
+            setPicking(null)
+          }}
+        />
+      )}
+      {picking?.kind === 'replace' && (
+        <ExercisePicker
+          mode="replace"
+          replacing={picking.exercise.name}
+          onClose={() => setPicking(null)}
+          onReplace={(pick) => {
+            update(replaceSessionExercise(session, picking.exercise.id, pick))
+            setPicking(null)
+          }}
+        />
       )}
     </div>
   )

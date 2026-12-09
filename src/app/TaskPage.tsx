@@ -32,7 +32,16 @@ export const TaskPage = ({ view, selectedId }: Props) => {
   const lists = listsQuery.data ?? []
 
   const list = view.kind === 'list' ? lists.find((l) => l.id === view.listId) : undefined
-  const title = view.kind === 'smart' ? SMART_TITLES[view.view] : (list?.name ?? '')
+  const title = (() => {
+    switch (view.kind) {
+      case 'smart':
+        return SMART_TITLES[view.view]
+      case 'list':
+        return list?.name ?? ''
+      case 'tag':
+        return `#${view.tag}`
+    }
+  })()
   const visible = tasksQuery.data ? filterForView(tasksQuery.data, view) : []
   const selected = tasksQuery.data?.find((t) => t.id === selectedId)
 

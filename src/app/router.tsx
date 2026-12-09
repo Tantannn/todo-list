@@ -14,7 +14,9 @@ import { TaskPage } from './TaskPage'
 const taskSearchSchema = z.object({ task: z.string().optional() })
 const smartViewSchema = z.enum(['inbox', 'today', 'week', 'completed'])
 // Type-only import keeps the gym module out of the main chunk; satisfies checks the values.
-const gymTabSchema = z.enum(['workout', 'templates', 'history'] satisfies GymTab[])
+// Local copy (not imported) so FullCalendar stays out of the main chunk; 'YYYY-MM'.
+const monthSearchSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+const gymTabSchema = z.enum(['workout', 'routines', 'history'] satisfies GymTab[])
 
 const rootRoute = createRootRoute({
   component: RootGate,
@@ -62,12 +64,24 @@ const listRoute = createRoute({
   },
 })
 
+const tagRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/tag/$tag',
+  validateSearch: taskSearchSchema,
+  component: () => {
+    const { tag } = tagRoute.useParams()
+    const { task } = tagRoute.useSearch()
+    return <TaskPage view={{ kind: 'tag', tag }} selectedId={task} />
+  },
+})
+
 const gymRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/gym',
   validateSearch: z.object({
     tab: gymTabSchema.catch('workout'),
-    template: z.string().optional(),
+    routine: z.string().optional(),
+    day: z.string().optional(),
   }),
   // Gym is its own chunk; task views don't pay for it.
   component: lazyRouteComponent(() => import('./GymRoute'), 'GymRoute'),
@@ -79,8 +93,21 @@ const settingsRoute = createRoute({
   component: lazyRouteComponent(() => import('./SettingsRoute'), 'SettingsRoute'),
 })
 
+const habitsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/habits',
+  component: lazyRouteComponent(() => import('./HabitsRoute'), 'HabitsRoute'),
+})
+
+const calendarRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/calendar',
+  validateSearch: z.object({ month: monthSearchSchema.optional().catch(undefined) }),
+  component: lazyRouteComponent(() => import('./CalendarRoute'), 'CalendarRoute'),
+})
+
 export const router = createRouter({
-  routeTree: rootRoute.addChildren([indexRoute, viewRoute, listRoute, gymRoute, settingsRoute]),
+  routeTree: rootRoute.addChildren([indexRoute, viewRoute, listRoute, tagRoute, gymRoute, habitsRoute, calendarRoute, settingsRoute]),
 })
 
 declare module '@tanstack/react-router' {

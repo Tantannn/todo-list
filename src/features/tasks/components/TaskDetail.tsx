@@ -1,4 +1,4 @@
-import { ArrowLeft, Trash2 } from 'lucide-react'
+import { ArrowLeft, SkipForward, Trash2 } from 'lucide-react'
 import { dueDayKey, fromInputs, toTimeInput } from '@/core/dates'
 import { useUid } from '@/features/auth'
 import type { TaskList } from '@/features/lists'
@@ -8,13 +8,14 @@ import {
   RECURRENCE_PRESETS,
   ruleToPreset,
 } from '../recurrence'
-import { completionPatch } from '../taskLogic'
+import { completionPatch, skipPatch } from '../taskLogic'
 import { deleteTask, updateTask } from '../taskRepo'
 import { PRIORITIES, type Task, type TaskPatch } from '../types'
 import { AiBreakdownButton } from './AiBreakdownButton'
 import { PRIORITY_TEXT } from './constants'
 import { PriorityCheckbox } from './PriorityCheckbox'
 import { SubtaskList } from './SubtaskList'
+import { TagEditor } from './TagEditor'
 
 type Props = {
   readonly task: Task
@@ -34,6 +35,7 @@ export const TaskDetail = ({ task, lists, onClose }: Props) => {
   const day = task.dueDate ? dueDayKey(task.dueDate) : ''
   const time = task.dueDate ? toTimeInput(task.dueDate) : ''
   const preset = ruleToPreset(task.rrule)
+  const skip = skipPatch(task)
 
   const remove = () => {
     if (!confirm(`Delete "${task.title}"?`)) return
@@ -59,6 +61,17 @@ export const TaskDetail = ({ task, lists, onClose }: Props) => {
           onToggle={() => save(completionPatch(task))}
         />
         <span className="flex-1" />
+        {skip && (
+          <button
+            type="button"
+            onClick={() => save(skip)}
+            aria-label="Skip this occurrence"
+            title="Skip this occurrence"
+            className="flex size-11 items-center justify-center text-muted hover:text-fg"
+          >
+            <SkipForward className="size-5" aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           onClick={remove}
@@ -158,6 +171,8 @@ export const TaskDetail = ({ task, lists, onClose }: Props) => {
             </select>
           </label>
         </div>
+
+        <TagEditor tags={task.tags} onChange={(tags) => save({ tags })} />
 
         <label className="block space-y-1">
           <span className="text-sm text-muted">Notes</span>

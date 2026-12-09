@@ -1,50 +1,80 @@
-import { Plus, Trash2 } from 'lucide-react'
-import { formatSet } from '../../sessionLogic'
+import { Plus } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
+import { previousLabel } from '../../sessionLogic'
 import type { WorkoutExercise, WorkoutSet } from '../../types'
-import { SetRow } from './SetRow'
+import { formatSetSummary, trackFor, trackHeaders } from '../../trackLogic'
+import { entryFor } from '../../weightLogic'
+import { togglePerSide, useWeightPrefs } from '../../weightPrefs'
+import { ExerciseHeader } from '../exercise-card/ExerciseHeader'
+import type { ExerciseMenuActions } from '../exercise-card/ExerciseMenu'
+import type { DragHandle } from '../exercise-card/SortableList'
+import { ADD_SET_BTN, CARD, TABLE_HEAD } from '../exercise-card/styles'
+import { SET_GRID, SetRow } from './SetRow'
 
 type Props = {
   readonly exercise: WorkoutExercise
   readonly lastSets: readonly WorkoutSet[] | null
+  readonly handle: DragHandle
+  readonly actions: ExerciseMenuActions
   readonly onSetChange: (setId: string, patch: Partial<Omit<WorkoutSet, 'id'>>) => void
+  readonly onRestChange: (seconds: number) => void
   readonly onAddSet: () => void
   readonly onRemoveSet: (setId: string) => void
-  readonly onRemove: () => void
 }
 
-export const ExerciseCard = ({ exercise, lastSets, onSetChange, onAddSet, onRemoveSet, onRemove }: Props) => (
-  <section aria-label={exercise.name} className="space-y-2 rounded-xl bg-surface p-3">
-    <header className="flex items-center gap-2">
-      <h2 className="flex-1 truncate font-semibold">{exercise.name}</h2>
-      <button
-        type="button"
-        onClick={onRemove}
-        aria-label={`Remove ${exercise.name}`}
-        className="flex size-11 items-center justify-center text-muted hover:text-danger"
-      >
-        <Trash2 className="size-4" aria-hidden />
-      </button>
-    </header>
-    {lastSets && (
-      <p className="text-xs text-muted">Last time: {lastSets.map(formatSet).join(', ')}</p>
-    )}
-    <ul className="space-y-2">
-      {exercise.sets.map((set, i) => (
-        <SetRow
-          key={set.id}
-          index={i}
-          set={set}
-          onChange={(patch) => onSetChange(set.id, patch)}
-          onRemove={() => onRemoveSet(set.id)}
-        />
-      ))}
+export const ExerciseCard = ({
+  exercise,
+  lastSets,
+  handle,
+  actions,
+  onSetChange,
+  onRestChange,
+  onAddSet,
+  onRemoveSet,
+}: Props) => {
+  const prefs = useWeightPrefs()
+  const entry = entryFor(exercise.exerciseId, prefs)
+  const id = exercise.exerciseId
+  const track = trackFor(id)
+  const [colA, colB] = trackHeaders(track, entry, prefs.unit)
+  return (
+  <section aria-label={exercise.name} className={CARD}>
+    <ExerciseHeader
+      name={exercise.name}
+      restSec={exercise.restSec}
+      onRestChange={onRestChange}
+      handle={handle}
+      actions={actions}
+      perSide={id && track === 'weightReps' ? { on: entry === 'perSide', onToggle: () => togglePerSide(id, entry === 'perSide') } : undefined}
+    />
+    <div className={`${SET_GRID} ${TABLE_HEAD}`} aria-hidden>
+      <span>Set</span>
+      <span>Previous</span>
+      <span>{colA}</span>
+      <span>{colB}</span>
+      <span>✓</span>
+      <span />
+    </div>
+    <ul>
+      <AnimatePresence initial={false}>
+        {exercise.sets.map((set, i) => (
+          <SetRow
+            key={set.id}
+            index={i}
+            set={set}
+            previous={previousLabel(lastSets, i, (s) => formatSetSummary(s, track, prefs.unit))}
+            entry={entry}
+            track={track}
+            unit={prefs.unit}
+            onChange={(patch) => onSetChange(set.id, patch)}
+            onRemove={() => onRemoveSet(set.id)}
+          />
+        ))}
+      </AnimatePresence>
     </ul>
-    <button
-      type="button"
-      onClick={onAddSet}
-      className="flex h-11 w-full items-center justify-center gap-1 rounded-lg text-sm text-accent hover:bg-surface-2"
-    >
+    <button type="button" onClick={onAddSet} className={ADD_SET_BTN}>
       <Plus className="size-4" aria-hidden /> Add set
     </button>
   </section>
-)
+  )
+}

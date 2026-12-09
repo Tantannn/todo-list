@@ -43,3 +43,6 @@ const subscribe = (l: () => void) => {
 
 export const useActiveSession = (uid: string): ActiveSession | null =>
   useSyncExternalStore(subscribe, () => read(uid))
+
+/** Non-reactive read, for event handlers. */
+export const getActiveSession = (uid: string): ActiveSession | null => read(uid)

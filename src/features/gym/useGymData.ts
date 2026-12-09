@@ -1,15 +1,41 @@
+import { useEffect } from 'react'
 import { useFirestoreCollection } from '@/core/useFirestoreCollection'
 import { useUid } from '@/features/auth'
-import { mapTemplates, mapWorkouts, templatesQuery, workoutsQuery } from './gymRepo'
+import {
+  customExercisesQuery,
+  mapCustomExercises,
+  mapRoutines,
+  mapWorkouts,
+  migrateLegacyTemplates,
+  routinesQuery,
+  workoutsQuery,
+} from './gymRepo'
 
 export const gymKeys = {
-  templates: (uid: string) => ['users', uid, 'workoutTemplates'] as const,
+  routines: (uid: string) => ['users', uid, 'routines'] as const,
+  customExercises: (uid: string) => ['users', uid, 'customExercises'] as const,
   workouts: (uid: string) => ['users', uid, 'workouts'] as const,
 }
 
-export const useTemplates = () => {
+const migrationStarted = new Set<string>()
+
+export const useRoutines = () => {
   const uid = useUid()
-  return useFirestoreCollection(gymKeys.templates(uid), templatesQuery(uid), mapTemplates)
+  // Once per user per app run; the marker doc makes it a no-op after the first success.
+  useEffect(() => {
+    if (migrationStarted.has(uid)) return
+    migrationStarted.add(uid)
+    migrateLegacyTemplates(uid).catch((err) => {
+      migrationStarted.delete(uid)
+      console.error('[gym] template migration failed', err)
+    })
+  }, [uid])
+  return useFirestoreCollection(gymKeys.routines(uid), routinesQuery(uid), mapRoutines)
+}
+
+export const useCustomExercises = () => {
+  const uid = useUid()
+  return useFirestoreCollection(gymKeys.customExercises(uid), customExercisesQuery(uid), mapCustomExercises)
 }
 
 /** Newest first. */

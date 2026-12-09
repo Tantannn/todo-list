@@ -1,9 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import {
+  Calendar,
   CalendarDays,
   CalendarRange,
   CheckCircle2,
   Dumbbell,
+  Flame,
+  Hash,
   Inbox,
   LogOut,
   Moon,
@@ -18,7 +21,7 @@ import { auth } from '@/core/firebase'
 import { useTheme } from '@/core/useTheme'
 import { useUid } from '@/features/auth'
 import { createList, LIST_COLORS, useLists } from '@/features/lists'
-import { filterForView, useTasks, type SmartView } from '@/features/tasks'
+import { filterForView, useTagCounts, useTasks, type SmartView } from '@/features/tasks'
 
 const SMART_VIEWS = [
   { view: 'inbox', label: 'Inbox', icon: Inbox },
@@ -36,6 +39,7 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
   const { theme, toggle } = useTheme()
   const tasks = useTasks().data ?? []
   const lists = useLists().data ?? []
+  const tags = useTagCounts()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
 
@@ -76,6 +80,14 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
         <Dumbbell className="size-5" aria-hidden />
         Gym
       </Link>
+      <Link to="/habits" onClick={onNavigate} className={ITEM} activeProps={ACTIVE}>
+        <Flame className="size-5" aria-hidden />
+        Habits
+      </Link>
+      <Link to="/calendar" onClick={onNavigate} className={ITEM} activeProps={ACTIVE}>
+        <Calendar className="size-5" aria-hidden />
+        Calendar
+      </Link>
 
       <h2 className="mt-4 px-3 text-xs font-semibold tracking-wide text-muted uppercase">Lists</h2>
       {lists.map((l) => (
@@ -111,6 +123,17 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
           <Plus className="size-5" aria-hidden /> Add List
         </button>
       )}
+
+      {tags.length > 0 && (
+        <h2 className="mt-4 px-3 text-xs font-semibold tracking-wide text-muted uppercase">Tags</h2>
+      )}
+      {tags.map(({ tag, count: n }) => (
+        <Link key={tag} to="/tag/$tag" params={{ tag }} onClick={onNavigate} className={ITEM} activeProps={ACTIVE}>
+          <Hash className="size-5" aria-hidden />
+          <span className="truncate">{tag}</span>
+          {count(n)}
+        </Link>
+      ))}
 
       <Link to="/settings" onClick={onNavigate} className={`${ITEM} mt-auto`} activeProps={ACTIVE}>
         <Settings className="size-5" aria-hidden />

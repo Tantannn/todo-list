@@ -1,7 +1,7 @@
 import { useMatchRoute, useNavigate } from '@tanstack/react-router'
 import { useUid } from '@/features/auth'
 import { createList, deleteList, updateList, type ListSettings, type TaskList } from '@/features/lists'
-import { copyListTasks, moveTasksToInbox, useTasks } from '@/features/tasks'
+import { copyListTasks, trashListTasks, useTasks } from '@/features/tasks'
 
 /** List commands shared by the sidebar menu and the list page's header menu. */
 export const useListActions = () => {
@@ -41,8 +41,8 @@ export const useListActions = () => {
       copyListTasks(uid, tasks, list.id, id, sectionMap)
     },
     remove: (list: TaskList) => {
-      if (!confirm(`Delete list "${list.name}"? Its tasks move to Inbox.`)) return
-      moveTasksToInbox(uid, tasks, list.id)
+      if (!confirm(`Delete list "${list.name}"? Its tasks move to Trash.`)) return
+      trashListTasks(uid, tasks, list.id)
       deleteList(uid, list.id)
       leaveIfOpen(list)
     },

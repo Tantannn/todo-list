@@ -33,7 +33,7 @@ export const DayEditor = ({ routine, day, onClose }: Props) => {
     typing.cancel()
     save({ exercises: next })
   }
-  /** Set/rest edits are debounced; flushed on blur and unmount. */
+  /** Set/rest edits are debounced; flushed when focus leaves the editor, the app hides, or on unmount. */
   const editExercise = (next: RoutineExercise) =>
     typing.set(
       exercises.map((e) => (e.id === next.id ? next : e)),
@@ -41,7 +41,13 @@ export const DayEditor = ({ routine, day, onClose }: Props) => {
     )
 
   return (
-    <div className="space-y-3 pb-4" onBlur={typing.flush}>
+    <div
+      className="space-y-3 pb-4"
+      onBlur={(e) => {
+        // Moving between inputs inside the editor isn't "leaving": keep batching.
+        if (!e.currentTarget.contains(e.relatedTarget)) typing.flush()
+      }}
+    >
       <header className="flex items-center gap-1">
         <button
           type="button"

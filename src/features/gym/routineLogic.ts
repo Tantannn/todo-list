@@ -1,4 +1,4 @@
-import { findLibraryExercise, legacyExerciseId } from './exercises/exerciseLogic'
+import { findLibraryExercise, legacyExerciseId, matchesExercise } from './exercises/exerciseLogic'
 import {
   DEFAULT_REST_SEC,
   MAX_SETS,
@@ -7,6 +7,7 @@ import {
   type RoutineDay,
   type RoutineExercise,
   type RoutineSet,
+  type WorkoutExercise,
 } from './types'
 
 type NewId = () => string
@@ -34,6 +35,14 @@ export const reorderById = <T extends { readonly id: string },>(items: readonly 
   return moveItem(items, from, to - from)
 }
 
+// --- Routine order ---
+
+const orderKey = (r: Routine) => r.sortOrder ?? Date.parse(r.createdAt)
+
+/** Display order. New routines get sortOrder = now, so they land after reordered ones (small indexes). */
+export const sortRoutines = (routines: readonly Routine[]): Routine[] =>
+  [...routines].sort((a, b) => orderKey(a) - orderKey(b))
+
 // --- Days ---
 
 export const newDay = (name: string, newId = defaultId): RoutineDay => ({ id: newId(), name, exercises: [] })
@@ -58,6 +67,33 @@ export const patchExercise = (
   exId: string,
   fn: (e: RoutineExercise) => RoutineExercise,
 ): RoutineDay => ({ ...day, exercises: day.exercises.map((e) => (e.id === exId ? fn(e) : e)) })
+
+// --- From a workout back into a routine ---
+
+/** Sets as they stand in the session become the targets. Legacy exercises without an id can't be saved. */
+export const fromWorkoutExercises = (exercises: readonly WorkoutExercise[], newId = defaultId): RoutineExercise[] =>
+  exercises.flatMap(({ exerciseId, name, restSec, sets }) =>
+    exerciseId === undefined
+      ? []
+      : [
+          {
+            id: newId(),
+            exerciseId,
+            name,
+            restSec,
+            sets: sets.slice(0, MAX_SETS).map((s) => ({
+              kg: s.weightKg,
+              reps: s.reps,
+              durationSec: s.durationSec,
+              distanceM: s.distanceM,
+            })),
+          },
+        ],
+  )
+
+/** Session exercises the day doesn't have yet (added or swapped in during the workout). */
+export const exercisesNotInDay = (day: RoutineDay, exercises: readonly WorkoutExercise[]): WorkoutExercise[] =>
+  exercises.filter((e) => !day.exercises.some((d) => matchesExercise(d, e)))
 
 /** Swap which exercise this is; set targets and rest stay. */
 export const replaceRoutineExercise = (e: RoutineExercise, pick: ExercisePick): RoutineExercise => ({
@@ -87,6 +123,7 @@ export const templateToRoutine = (t: LegacyTemplate, newId = defaultId): Routine
   id: t.id,
   name: t.name,
   createdAt: t.createdAt,
+  sortOrder: null,
   days: [
     {
       id: newId(),

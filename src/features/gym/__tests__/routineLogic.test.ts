@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { addRoutineSet, moveItem, removeRoutineSet, reorderById, replaceRoutineExercise, templateToRoutine } from '../routineLogic'
-import { MAX_SETS, legacyTemplateSchema, type RoutineExercise } from '../types'
+import {
+  addRoutineSet,
+  exercisesNotInDay,
+  fromWorkoutExercises,
+  moveItem,
+  removeRoutineSet,
+  reorderById,
+  replaceRoutineExercise,
+  sortRoutines,
+  templateToRoutine,
+} from '../routineLogic'
+import { MAX_SETS, legacyTemplateSchema, type Routine, type RoutineExercise, type WorkoutExercise } from '../types'
 
 const ex = (sets: RoutineExercise['sets']): RoutineExercise => ({
   id: 'e',
@@ -73,5 +83,43 @@ describe('replaceRoutineExercise', () => {
   it('swaps id and name but keeps set targets and rest', () => {
     const e = { ...ex([{ kg: 60, reps: 8, durationSec: null, distanceM: null }]), restSec: 120 }
     expect(replaceRoutineExercise(e, { exerciseId: 'y', name: 'Y' })).toEqual({ ...e, exerciseId: 'y', name: 'Y' })
+  })
+})
+
+const workoutEx = (exerciseId: string | undefined, name: string): WorkoutExercise => ({
+  id: `w-${name}`,
+  exerciseId,
+  name,
+  restSec: 60,
+  sets: [{ id: 's1', weightKg: 40, reps: 12, durationSec: null, distanceM: null, isDone: false }],
+})
+
+describe('workout back into a routine', () => {
+  it('finds session exercises the day does not have', () => {
+    const day = { id: 'd', name: 'Push', exercises: [ex([])] }
+    const added = exercisesNotInDay(day, [workoutEx('x', 'X'), workoutEx('squat', 'Squat')])
+    expect(added.map((e) => e.name)).toEqual(['Squat'])
+  })
+  it('copies current sets as targets and skips exercises without an id', () => {
+    const out = fromWorkoutExercises([workoutEx('squat', 'Squat'), workoutEx(undefined, 'Old')], () => 'n')
+    expect(out).toEqual([
+      {
+        id: 'n',
+        exerciseId: 'squat',
+        name: 'Squat',
+        restSec: 60,
+        sets: [{ kg: 40, reps: 12, durationSec: null, distanceM: null }],
+      },
+    ])
+  })
+})
+
+describe('sortRoutines', () => {
+  const r = (id: string, createdAt: string, sortOrder: number | null): Routine => ({ id, name: id, days: [], createdAt, sortOrder })
+  it('puts dragged (indexed) routines first, then by createdAt / creation time', () => {
+    const old = r('old', '2026-01-01T00:00:00Z', null)
+    const fresh = r('fresh', '2026-06-01T00:00:00Z', Date.parse('2026-06-01T00:00:00Z'))
+    const moved = r('moved', '2026-03-01T00:00:00Z', 0)
+    expect(sortRoutines([fresh, old, moved]).map((x) => x.id)).toEqual(['moved', 'old', 'fresh'])
   })
 })

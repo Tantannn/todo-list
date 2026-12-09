@@ -23,10 +23,12 @@ import {
 } from '../../sessionLogic'
 import type { ActiveSession, Workout, WorkoutExercise, WorkoutSet } from '../../types'
 import { moveItem } from '../../routineLogic'
+import { useRoutines } from '../../useGymData'
 import { useTick } from '../../useTick'
 import { SortableList } from '../exercise-card/SortableList'
 import { ExercisePicker } from '../picker/ExercisePicker'
 import { ExerciseCard } from './ExerciseCard'
+import { offerRoutineSave } from './offerRoutineSave'
 import { RestBar } from './RestBar'
 
 type Picking = { readonly kind: 'add' } | { readonly kind: 'replace'; readonly exercise: WorkoutExercise }
@@ -40,6 +42,7 @@ type Props = {
 export const ActiveSessionView = ({ session, history, onFinished }: Props) => {
   const uid = useUid()
   const now = useTick()
+  const routines = useRoutines()
   const [rest, setRest] = useState<Rest | null>(null)
   const [picking, setPicking] = useState<Picking | null>(null)
 
@@ -57,10 +60,14 @@ export const ActiveSessionView = ({ session, history, onFinished }: Props) => {
       return
     const workout = finishSession(session)
     if (workout.exercises.length === 0) {
-      if (confirm('No sets are ticked, so there is nothing to save. Discard this workout?')) setActiveSession(uid, null)
+      if (!confirm('No sets are ticked, so nothing goes to history. Discard this workout?')) return
+      // Asked only after the discard is confirmed, so cancelling can't create a duplicate routine on the next Finish.
+      offerRoutineSave(uid, session, routines.data ?? [])
+      setActiveSession(uid, null)
       return
     }
     saveWorkout(uid, workout)
+    offerRoutineSave(uid, session, routines.data ?? [])
     setActiveSession(uid, null)
     onFinished()
   }

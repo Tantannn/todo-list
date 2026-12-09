@@ -2,8 +2,11 @@ import { z } from 'zod'
 import { EQUIPMENT, MUSCLES } from './exercises/exerciseLibrary'
 import { MAX_DURATION_SEC } from './trackLogic'
 
-export const gymTabSchema = z.enum(['workout', 'routines', 'history'])
+export const gymTabSchema = z.enum(['workout', 'history'])
 export type GymTab = z.infer<typeof gymTabSchema>
+
+/** Day being edited, kept in the URL so reload returns to it. */
+export type GymLocation = { readonly routineId?: string; readonly dayId?: string }
 
 /** Shared by inputs, schema and clamping. */
 export const MAX_WEIGHT_KG = 1000
@@ -51,6 +54,8 @@ export const routineSchema = z.object({
   name: z.string(),
   days: z.array(routineDaySchema).default([]),
   createdAt: z.string(),
+  /** Set by drag reorder; older routines without one sort by createdAt. */
+  sortOrder: z.number().nullable().default(null),
 })
 export type Routine = z.infer<typeof routineSchema>
 

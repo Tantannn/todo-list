@@ -17,7 +17,7 @@ const smartViewSchema = z.enum(SMART_VIEWS)
 // Type-only import keeps the gym module out of the main chunk; satisfies checks the values.
 // Local copy (not imported) so FullCalendar stays out of the main chunk; 'YYYY-MM'.
 const monthSearchSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)
-const gymTabSchema = z.enum(['workout', 'routines', 'history'] satisfies GymTab[])
+const gymTabSchema = z.enum(['workout', 'history'] satisfies GymTab[])
 
 const rootRoute = createRootRoute({
   component: RootGate,

@@ -173,13 +173,25 @@ export const writeSubtaskMigration = (uid: string, creates: readonly ChildDoc[],
   }
 }
 
-export const moveTasksToInbox = (uid: string, tasks: readonly Task[], listId: string) => {
-  const batch = writeBatch(db)
+/**
+ * Deleted list: its tasks go to Trash. listId/sectionId are cleared so Restore lands them in Inbox
+ * (the list no longer exists). Already-trashed tasks keep their deletedAt. Batches cap at 500 writes.
+ */
+export const trashListTasks = (uid: string, tasks: readonly Task[], listId: string) => {
   const now = new Date().toISOString()
-  for (const t of tasks) {
-    if (t.listId === listId) batch.update(doc(tasksCol(uid), t.id), { listId: null, sectionId: null, updatedAt: now })
+  const inList = tasks.filter((t) => t.listId === listId)
+  for (let i = 0; i < inList.length; i += 500) {
+    const batch = writeBatch(db)
+    for (const t of inList.slice(i, i + 500)) {
+      batch.update(doc(tasksCol(uid), t.id), {
+        listId: null,
+        sectionId: null,
+        deletedAt: t.deletedAt ?? now,
+        updatedAt: now,
+      })
+    }
+    batch.commit().catch(logWriteError)
   }
-  batch.commit().catch(logWriteError)
 }
 
 /** Deleted section: its tasks fall back to "Not Sectioned". */

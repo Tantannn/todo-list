@@ -24,9 +24,25 @@ type Props<T extends Item> = {
   /** Called once, on drop. */
   readonly onReorder: (activeId: string, overId: string) => void
   readonly renderItem: (item: T, index: number, handle: DragHandle) => ReactNode
+  /** Gap between items; cards default to roomy spacing. */
+  readonly className?: string
+  /**
+   * cards: fade-in on mount + animated size changes.
+   * none: for collapsible content, where size animation scales children and nested entry animations bounce.
+   */
+  readonly animation?: Animation
 }
 
-export const SortableList = <T extends Item,>({ items, label, onReorder, renderItem }: Props<T>) => {
+type Animation = 'cards' | 'none'
+
+export const SortableList = <T extends Item,>({
+  items,
+  label,
+  onReorder,
+  renderItem,
+  className = 'space-y-3',
+  animation = 'cards',
+}: Props<T>) => {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
@@ -41,9 +57,9 @@ export const SortableList = <T extends Item,>({ items, label, onReorder, renderI
       }}
     >
       <SortableContext items={items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-        <ol aria-label={label} className="space-y-3">
+        <ol aria-label={label} className={className}>
           {items.map((item, i) => (
-            <SortableRow key={item.id} id={item.id} name={item.name}>
+            <SortableRow key={item.id} id={item.id} name={item.name} animation={animation}>
               {(handle) => renderItem(item, i, handle)}
             </SortableRow>
           ))}
@@ -53,9 +69,14 @@ export const SortableList = <T extends Item,>({ items, label, onReorder, renderI
   )
 }
 
-type RowProps = { readonly id: string; readonly name: string; readonly children: (handle: DragHandle) => ReactNode }
+type RowProps = {
+  readonly id: string
+  readonly name: string
+  readonly animation: Animation
+  readonly children: (handle: DragHandle) => ReactNode
+}
 
-const SortableRow = ({ id, name, children }: RowProps) => {
+const SortableRow = ({ id, name, animation, children }: RowProps) => {
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, transform, transition, isDragging } = useSortable({
     id,
   })
@@ -78,9 +99,13 @@ const SortableRow = ({ id, name, children }: RowProps) => {
       className={isDragging ? 'relative z-10 rounded-xl opacity-90 shadow-lg' : undefined}
     >
       {/* dnd-kit owns the li transform; Motion animates mount and size changes on the inner box only. */}
-      <motion.div layout={transform ? false : 'size'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-        {children(handle)}
-      </motion.div>
+      {animation === 'cards' ? (
+        <motion.div layout={transform ? false : 'size'} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
+          {children(handle)}
+        </motion.div>
+      ) : (
+        children(handle)
+      )}
     </li>
   )
 }

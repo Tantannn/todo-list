@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useUid } from '@/features/auth'
 import { useLists } from '@/features/lists'
 import { buildGroups, groupDefaults, type DisplayGroup, type GroupLayout } from '../../views/grouping'
@@ -14,6 +14,7 @@ import { GroupHeader } from './GroupHeader'
 import { GroupMenu } from './GroupMenu'
 import { GroupQuickAdd } from './GroupQuickAdd'
 import { SortableGroup } from './SortableGroup'
+import { SectionDndContext, SortableSection } from './SortableSections'
 import { useCollapsedGroups } from './useCollapsedGroups'
 import { useTasks } from '../../useTasks'
 
@@ -93,18 +94,17 @@ export const TaskGroups = (props: Props) => {
     return list.sections.findIndex((s) => s.id === menuSection.id) + offset
   }
 
-  return (
-    <div className="space-y-3">
-      {groups.map((g) => {
+  const renderGroup = (g: DisplayGroup, handle: ReactNode) => {
         const listId = `${baseId}-${g.id}`
         const labelled = g.label !== ''
         const collapsed = labelled && collapse.isCollapsed(collapseKey(g))
         const defaults = groupDefaults(view, g.source)
         const section = g.source.kind === 'section' ? g.source.section : null
         return (
-          <section key={g.id} aria-label={g.label || (g.source.kind === 'pinned' ? 'Pinned' : 'Tasks')}>
+          <section aria-label={g.label || (g.source.kind === 'pinned' ? 'Pinned' : 'Tasks')}>
             {labelled && (
               <GroupHeader
+                handle={handle}
                 label={g.label}
                 count={g.tasks.length}
                 collapsed={collapsed}
@@ -144,7 +144,24 @@ export const TaskGroups = (props: Props) => {
             )}
           </section>
         )
-      })}
+  }
+
+  // Only real sections drag; "Not Sectioned" stays first and date/priority groups have no order to change.
+  const sectionIds = groups.flatMap((g) => (g.source.kind === 'section' && g.source.section ? [g.source.section.id] : []))
+
+  return (
+    <div className="space-y-3">
+      <SectionDndContext ids={sectionIds} onReorder={(activeId, overId) => sections?.reorder(activeId, overId)}>
+        {groups.map((g) =>
+          g.source.kind === 'section' && g.source.section && sections ? (
+            <SortableSection key={g.id} id={g.source.section.id} label={g.label}>
+              {(handle) => renderGroup(g, handle)}
+            </SortableSection>
+          ) : (
+            <Fragment key={g.id}>{renderGroup(g, null)}</Fragment>
+          ),
+        )}
+      </SectionDndContext>
       {taskMenu && menuTask && (
         <TaskContextMenu
           task={menuTask}

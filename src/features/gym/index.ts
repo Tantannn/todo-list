@@ -1,3 +1,2 @@
-export type { GymTab } from './types'
-export type { GymLocation } from './components/GymPage'
+export type { GymLocation, GymTab } from './types'
 export { GymPage } from './components/GymPage'

@@ -6,11 +6,15 @@ type Pending<T> = {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
+/** Long enough that a burst of edits (tabbing through sets) becomes one write. */
+export const DRAFT_DELAY_MS = 10_000
+
 /**
- * Local draft that commits after `delayMs` of quiet, on `flush()` (e.g. blur) and on unmount.
+ * Local draft that commits after `delayMs` of quiet, on `flush()` (e.g. blur), when the app is
+ * hidden (tab switch, Android backgrounding: a kill can follow) and on unmount.
  * `draft` is null when nothing is pending, so callers fall back to the saved value.
  */
-export const useDebouncedDraft = <T>(delayMs = 500) => {
+export const useDebouncedDraft = <T>(delayMs = DRAFT_DELAY_MS) => {
   const pending = useRef<Pending<T> | null>(null)
   const [draft, setDraft] = useState<T | null>(null)
 
@@ -38,12 +42,24 @@ export const useDebouncedDraft = <T>(delayMs = 500) => {
 
   useEffect(() => {
     const box = pending
-    return () => {
+    const commitPending = () => {
       const p = box.current
       if (!p) return
       clearTimeout(p.timer)
       box.current = null
       p.commit(p.value)
+    }
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden' || !box.current) return
+      commitPending()
+      setDraft(null)
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', commitPending)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('pagehide', commitPending)
+      commitPending()
     }
   }, [])
 

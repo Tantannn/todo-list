@@ -11,3 +11,14 @@ export const renameSection = (sections: readonly Section[], id: string, name: st
 
 export const removeSection = (sections: readonly Section[], id: string): Section[] =>
   sections.filter((s) => s.id !== id)
+
+/** Drag-and-drop: moves `activeId` to where `overId` sits. Unknown ids leave the order unchanged. */
+export const reorderSections = (sections: readonly Section[], activeId: string, overId: string): Section[] => {
+  const from = sections.findIndex((s) => s.id === activeId)
+  const to = sections.findIndex((s) => s.id === overId)
+  if (from < 0 || to < 0) return [...sections]
+  const next = [...sections]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
+}

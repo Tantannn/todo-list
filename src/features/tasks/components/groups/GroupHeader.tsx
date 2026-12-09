@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, MoreHorizontal, Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { InlineTitle } from '../InlineTitle'
 
 export type HeaderRename = {
@@ -7,6 +8,8 @@ export type HeaderRename = {
 }
 
 type Props = {
+  /** Drag handle when sections can be reordered; null otherwise. */
+  readonly handle: ReactNode
   readonly label: string
   readonly count: number
   readonly collapsed: boolean
@@ -25,8 +28,9 @@ const ACTION =
   'flex size-7 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:size-10'
 
 /** TickTick-style header: "+" and "⋯" appear on hover/focus (always on touch screens). */
-export const GroupHeader = ({ label, count, collapsed, controlsId, onToggle, onAdd, onMenu, menuOpen, rename }: Props) => (
+export const GroupHeader = ({ handle, label, count, collapsed, controlsId, onToggle, onAdd, onMenu, menuOpen, rename }: Props) => (
   <div className="group flex min-h-9 items-center gap-0.5 pr-1">
+    {!rename && handle}
     {rename ? (
       <InlineTitle title={label} label="Section name" onSave={rename.onSave} onDone={rename.onDone} />
     ) : (

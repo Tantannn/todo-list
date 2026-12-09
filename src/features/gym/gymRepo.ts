@@ -16,7 +16,7 @@ import {
 import type { z } from 'zod'
 import { db } from '@/core/firebase'
 import type { Equipment, Muscle } from './exercises/exerciseLibrary'
-import { newDay, templateToRoutine } from './routineLogic'
+import { newDay, sortRoutines, templateToRoutine } from './routineLogic'
 import {
   customExerciseSchema,
   legacyTemplateSchema,
@@ -24,6 +24,7 @@ import {
   workoutSchema,
   type CustomExercise,
   type Routine,
+  type RoutineDay,
   type Workout,
 } from './types'
 
@@ -51,22 +52,30 @@ const parseCustomExercises = parseDocs(customExerciseSchema, 'customExercises')
 const parseWorkouts = parseDocs(workoutSchema, 'workouts')
 const parseLegacyTemplates = parseDocs(legacyTemplateSchema, 'workoutTemplates')
 
-export const mapRoutines = (snap: QuerySnapshot) => parseRoutines(snap.docs)
+export const mapRoutines = (snap: QuerySnapshot) => sortRoutines(parseRoutines(snap.docs))
 export const mapCustomExercises = (snap: QuerySnapshot) => parseCustomExercises(snap.docs)
 export const mapWorkouts = (snap: QuerySnapshot) => parseWorkouts(snap.docs)
 
 const logWriteError = (err: unknown) => console.error('[gym] write failed', err)
 
 // Fire-and-forget writes: the snapshot listener shows them instantly, even offline.
-export const createRoutine = (uid: string, name: string): string => {
+export const createRoutine = (uid: string, name: string, days: RoutineDay[] = [newDay('Day 1')]): string => {
   const ref = doc(routinesCol(uid))
-  const routine: Routine = { id: ref.id, name, days: [newDay('Day 1')], createdAt: new Date().toISOString() }
+  const now = new Date()
+  const routine: Routine = { id: ref.id, name, days, createdAt: now.toISOString(), sortOrder: now.getTime() }
   setDoc(ref, routine).catch(logWriteError)
   return ref.id
 }
 
 export const updateRoutine = (uid: string, id: string, patch: Partial<Pick<Routine, 'name' | 'days'>>) => {
   updateDoc(doc(routinesCol(uid), id), patch).catch(logWriteError)
+}
+
+/** One batch: sortOrder = position for every routine in `ids`. */
+export const writeRoutineOrder = (uid: string, ids: readonly string[]) => {
+  const batch = writeBatch(db)
+  ids.forEach((id, i) => batch.update(doc(routinesCol(uid), id), { sortOrder: i }))
+  batch.commit().catch(logWriteError)
 }
 
 export const deleteRoutine = (uid: string, id: string) => {

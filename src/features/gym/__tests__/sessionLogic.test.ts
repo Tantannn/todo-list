@@ -27,6 +27,7 @@ const ROUTINE: Routine = {
   id: 'r1',
   name: 'PPL',
   createdAt: '2026-01-01T00:00:00Z',
+  sortOrder: null,
   days: [
     {
       id: 'd1',

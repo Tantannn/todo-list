@@ -1,21 +1,19 @@
-import { Menu } from 'lucide-react'
+import { Menu, Plus } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { useState } from 'react'
 import { useUid } from '@/features/auth'
 import { getActiveSession, setActiveSession } from '../activeSessionStore'
 import { startSession, type SessionSource } from '../sessionLogic'
-import type { GymTab } from '../types'
+import type { GymLocation, GymTab } from '../types'
+import { GymPanel } from './GymPanel'
 import { WeightSettings } from './WeightSettings'
 import { HistoryPanel } from './HistoryPanel'
-import { RoutinesPanel } from './routines/RoutinesPanel'
 import { WorkoutPanel } from './WorkoutPanel'
 
 const TABS = [
   { id: 'workout', label: 'Workout' },
-  { id: 'routines', label: 'Routines' },
   { id: 'history', label: 'History' },
 ] as const satisfies readonly { id: GymTab; label: string }[]
-
-export type GymLocation = { readonly routineId?: string; readonly dayId?: string }
 
 type Props = {
   readonly tab: GymTab
@@ -26,6 +24,7 @@ type Props = {
 
 export const GymPage = ({ tab, location, onNavigate, onMenu }: Props) => {
   const uid = useUid()
+  const [addingRoutine, setAddingRoutine] = useState(false)
 
   const start = (source: SessionSource | null) => {
     if (getActiveSession(uid) && !confirm('A workout is already in progress. Discard it and start a new one?')) {
@@ -39,13 +38,12 @@ export const GymPage = ({ tab, location, onNavigate, onMenu }: Props) => {
   const panel = (() => {
     switch (tab) {
       case 'workout':
-        return <WorkoutPanel onStart={start} onFinished={() => onNavigate('history')} />
-      case 'routines':
         return (
-          <RoutinesPanel
-            routineId={location.routineId}
-            dayId={location.dayId}
-            onOpen={(routineId, dayId) => onNavigate('routines', { routineId, dayId })}
+          <WorkoutPanel
+            location={location}
+            addingRoutine={addingRoutine}
+            onCloseAddRoutine={() => setAddingRoutine(false)}
+            onOpen={(loc) => onNavigate('workout', loc)}
             onStart={start}
           />
         )
@@ -66,10 +64,23 @@ export const GymPage = ({ tab, location, onNavigate, onMenu }: Props) => {
           >
             <Menu className="size-5" aria-hidden />
           </button>
-          <h1 className="flex-1 text-xl font-semibold">Gym</h1>
+          <h1 className="flex-1 truncate text-lg font-bold">Gym</h1>
+          <button
+            type="button"
+            onClick={() => {
+              // Keep an open day/workout in the right panel.
+              onNavigate('workout', location)
+              setAddingRoutine(true)
+            }}
+            aria-label="New routine"
+            title="New routine"
+            className="flex size-11 items-center justify-center rounded-lg hover:bg-surface-2"
+          >
+            <Plus className="size-5" aria-hidden />
+          </button>
           <WeightSettings />
         </header>
-        <div className="mx-auto w-full max-w-2xl px-2 lg:px-4">
+        <div className="px-2 lg:px-4">
           <nav aria-label="Gym sections" className="inline-flex rounded-lg bg-surface-2 p-0.5">
             {TABS.map((t) => (
               <button
@@ -91,14 +102,14 @@ export const GymPage = ({ tab, location, onNavigate, onMenu }: Props) => {
             ))}
           </nav>
         </div>
-        <div className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-2xl px-2 pt-3 pb-8 lg:px-4">
+        <div className="pb-safe flex-1 overflow-y-auto px-2 lg:px-4">
+          <div className="pt-3 pb-8">
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={tab}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
               >
                 {panel}
@@ -107,6 +118,7 @@ export const GymPage = ({ tab, location, onNavigate, onMenu }: Props) => {
           </div>
         </div>
       </section>
+      <GymPanel location={location} onCloseDay={() => onNavigate(tab)} onFinished={() => onNavigate('history')} />
     </MotionConfig>
   )
 }

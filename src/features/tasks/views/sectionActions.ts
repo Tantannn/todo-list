@@ -1,4 +1,4 @@
-import { insertSection, removeSection, renameSection, saveSections, type Section, type TaskList } from '@/features/lists'
+import { insertSection, removeSection, renameSection, reorderSections, saveSections, type Section, type TaskList } from '@/features/lists'
 import { clearSection, moveSectionTasks } from '../taskRepo'
 import type { Task } from '../types'
 
@@ -15,6 +15,8 @@ export const sectionActions = (uid: string, list: TaskList, tasks: readonly Task
     saveSections(uid, list.id, insertSection(list.sections, section, index))
     return section.id
   },
+  reorder: (activeId: string, overId: string) =>
+    saveSections(uid, list.id, reorderSections(list.sections, activeId, overId)),
   rename: (id: string, name: string) => saveSections(uid, list.id, renameSection(list.sections, id, name)),
   remove: (section: Section) => {
     if (!confirm(`Delete section "${section.name}"? Its tasks move to Not Sectioned.`)) return

@@ -1,21 +1,37 @@
 import { addDays, dueDayKey, fromInputs, toDayKey, toTimeInput } from '@/core/dates'
 import { nextOccurrence } from './recurrence'
-import { PRIORITIES, type Task, type TaskPatch, type ViewKey } from './types'
+import { PRIORITIES, type SmartView, type Task, type TaskPatch, type ViewKey } from './types'
+
+export const TRASH_RETENTION_DAYS = 30
+
+/** Not trashed. */
+export const isLive = (t: Task): boolean => t.deletedAt === null
+/** Live and still to do: what views, counts, tags and reminders care about. */
+export const isActive = (t: Task): boolean => isLive(t) && t.status === 'open'
 
 /** Recurring tasks roll forward to the next due date instead of completing (TickTick-style). */
 export const completionPatch = (task: Task, now = new Date()): TaskPatch => {
   const stamp = now.toISOString()
-  if (task.isCompleted) return { isCompleted: false, completedAt: null, updatedAt: stamp }
+  if (task.status !== 'open') return { status: 'open', closedAt: null, updatedAt: stamp }
   const next = task.rrule ? nextOccurrence(task.rrule, task.dueDate, now) : null
-  if (next) {
-    return {
-      dueDate: next,
-      subtasks: task.subtasks.map((s) => ({ ...s, isCompleted: false })),
-      updatedAt: stamp,
-    }
-  }
-  return { isCompleted: true, completedAt: stamp, updatedAt: stamp }
+  if (next) return { dueDate: next, updatedAt: stamp }
+  return { status: 'completed', closedAt: stamp, updatedAt: stamp }
 }
+
+/** Won't do: a recurring task skips this occurrence; otherwise it closes as 'wontDo'. */
+export const wontDoPatch = (task: Task, now = new Date()): TaskPatch => {
+  const next = task.rrule ? nextOccurrence(task.rrule, task.dueDate, now) : null
+  const stamp = now.toISOString()
+  return next ? { dueDate: next, updatedAt: stamp } : { status: 'wontDo', closedAt: stamp, updatedAt: stamp }
+}
+
+/** Trashed longer than the retention window: delete for good. */
+export const expiredTrash = (tasks: readonly Task[], now = new Date()): string[] => {
+  const cutoff = addDays(now, -TRASH_RETENTION_DAYS).toISOString()
+  return tasks.filter((t) => t.deletedAt !== null && t.deletedAt < cutoff).map((t) => t.id)
+}
+
+const newestFirst = (a: string | null, b: string | null) => (b ?? '').localeCompare(a ?? '')
 
 /** Skip this occurrence: move to the next one without completing. Null if not repeating/ended. */
 export const skipPatch = (task: Task, now = new Date()): TaskPatch | null => {
@@ -30,24 +46,63 @@ export const reschedulePatch = (task: Task, days: number | null, today = new Dat
   return { dueDate: fromInputs(toDayKey(addDays(today, days)), time) }
 }
 
-export const filterForView = (tasks: readonly Task[], view: ViewKey, today = new Date()): Task[] => {
-  if (view.kind === 'list') return tasks.filter((t) => !t.isCompleted && t.listId === view.listId)
-  if (view.kind === 'tag') return tasks.filter((t) => !t.isCompleted && t.tags.includes(view.tag))
-  const todayKey = toDayKey(today)
-  const weekKey = toDayKey(addDays(today, 7))
-  switch (view.view) {
-    case 'inbox':
-      return tasks.filter((t) => !t.isCompleted && t.listId === null)
-    case 'today':
-      return tasks.filter((t) => !t.isCompleted && t.dueDate && dueDayKey(t.dueDate) <= todayKey)
-    case 'week':
-      return tasks.filter((t) => !t.isCompleted && t.dueDate && dueDayKey(t.dueDate) <= weekKey)
-    case 'completed':
-      return tasks
-        .filter((t) => t.isCompleted)
-        .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
+export type ViewScope = {
+  readonly today?: Date
+  /** Lists whose tasks Today / Next 7 Days skip (archived or "Do not show"). */
+  readonly hiddenLists?: ReadonlySet<string>
+}
+
+/** Which tasks an open (to-do) view covers, regardless of status. */
+const inScope = (t: Task, view: ViewKey, { today = new Date(), hiddenLists }: ViewScope): boolean => {
+  switch (view.kind) {
+    case 'list':
+      return t.listId === view.listId
+    case 'tag':
+      return t.tags.includes(view.tag)
+    case 'smart':
+      if (t.listId !== null && hiddenLists?.has(t.listId) && (view.view === 'today' || view.view === 'week')) return false
+      return inSmartScope(t, view.view, today)
   }
 }
+
+/** Closed views (Completed / Won't Do / Trash) have no "scope": they select by status instead. */
+const inSmartScope = (t: Task, view: SmartView, today: Date): boolean => {
+  switch (view) {
+    case 'completed':
+    case 'wontDo':
+    case 'trash':
+      return false
+    case 'inbox':
+      return t.listId === null
+    case 'today':
+      return t.dueDate !== null && dueDayKey(t.dueDate) <= toDayKey(today)
+    case 'week':
+      return t.dueDate !== null && dueDayKey(t.dueDate) <= toDayKey(addDays(today, 7))
+  }
+}
+
+const isClosedView = (view: ViewKey) =>
+  view.kind === 'smart' && (view.view === 'completed' || view.view === 'wontDo' || view.view === 'trash')
+
+export const filterForView = (tasks: readonly Task[], view: ViewKey, scope: ViewScope = {}): Task[] => {
+  if (view.kind !== 'smart' || !isClosedView(view)) return tasks.filter((t) => isActive(t) && inScope(t, view, scope))
+  switch (view.view) {
+    case 'trash':
+      return tasks.filter((t) => !isLive(t)).sort((a, b) => newestFirst(a.deletedAt, b.deletedAt))
+    default:
+      return tasks
+        .filter((t) => isLive(t) && t.status === (view.view === 'completed' ? 'completed' : 'wontDo'))
+        .sort((a, b) => newestFirst(a.closedAt, b.closedAt))
+  }
+}
+
+/** "Show Completed" in an open view: its completed tasks, newest first. Empty for closed views. */
+export const completedInView = (tasks: readonly Task[], view: ViewKey, scope: ViewScope = {}): Task[] =>
+  isClosedView(view)
+    ? []
+    : tasks
+        .filter((t) => isLive(t) && t.status === 'completed' && inScope(t, view, scope))
+        .sort((a, b) => newestFirst(a.closedAt, b.closedAt))
 
 export type GroupId = 'overdue' | 'today' | 'upcoming' | 'noDate'
 export type TaskGroup = { readonly id: GroupId; readonly label: string; readonly tasks: Task[] }

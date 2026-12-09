@@ -1,12 +1,31 @@
-import { Check } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import {
+  ArchiveRestore,
+  CalendarDays,
+  CalendarPlus,
+  CalendarX,
+  CircleSlash,
+  Copy,
+  FolderInput,
+  Pencil,
+  Pin,
+  PinOff,
+  Repeat,
+  Sun,
+  Sunrise,
+  Tag,
+  Trash2,
+} from 'lucide-react'
+import { useRef, type ReactNode } from 'react'
+import { fromInputs, toTimeInput } from '@/core/dates'
 import { useUid } from '@/features/auth'
-import { useLists } from '@/features/lists'
-import { reschedulePatch, skipPatch } from '../../taskLogic'
-import { deleteTask, duplicateTask, updateTask } from '../../taskRepo'
-import { PRIORITIES, type Task, type TaskPatch } from '../../types'
-import { PRIORITY_TEXT } from '../constants'
+import { reschedulePatch, skipPatch, wontDoPatch } from '../../taskLogic'
+import { duplicateTask, moveTaskTree, purgeTasks, restoreTask, trashTaskTree, updateTask } from '../../taskRepo'
+import type { Task, TaskPatch } from '../../types'
+import { MENU_ICON, MenuItem, MenuSection, MenuSubmenu, PopupMenu } from '../menu/PopupMenu'
+import { MoveToItems } from './MoveToItems'
+import { PriorityFlags } from './PriorityFlags'
+import { TagItems } from './TagItems'
+import { useTasks } from '../../useTasks'
 
 type Props = {
   readonly task: Task
@@ -16,65 +35,47 @@ type Props = {
   readonly onRename: (id: string) => void
 }
 
-const VIEWPORT_MARGIN = 8
-const DUE_PRESETS = [
-  { label: 'Today', days: 0 },
-  { label: 'Tomorrow', days: 1 },
-  { label: 'Next week', days: 7 },
-  { label: 'No date', days: null },
-] as const
+const ICON_BUTTON =
+  'flex size-9 items-center justify-center rounded-md text-muted outline-none hover:bg-surface-2 hover:text-fg focus:bg-surface-2 focus:text-fg'
 
-const ITEM = 'flex h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm hover:bg-surface-2 focus:bg-surface-2 outline-none'
-
-const Section = ({ label, children }: { readonly label: string; readonly children: ReactNode }) => (
-  <div role="group" aria-label={label} className="border-b border-line py-1 last:border-b-0">
-    <div className="px-3 pt-1 text-xs text-muted" aria-hidden>
-      {label}
-    </div>
+const IconAction = ({ label, onSelect, children }: { readonly label: string; readonly onSelect: () => void; readonly children: ReactNode }) => (
+  <button type="button" role="menuitem" tabIndex={-1} aria-label={label} title={label} onClick={onSelect} className={ICON_BUTTON}>
     {children}
-  </div>
+  </button>
 )
 
-/** Clamp to the viewport once the menu's size is known (computed position = inline style). */
-const place = (el: HTMLDivElement, x: number, y: number) => {
-  const { width, height } = el.getBoundingClientRect()
-  el.style.left = `${Math.max(VIEWPORT_MARGIN, Math.min(x, window.innerWidth - width - VIEWPORT_MARGIN))}px`
-  el.style.top = `${Math.max(VIEWPORT_MARGIN, Math.min(y, window.innerHeight - height - VIEWPORT_MARGIN))}px`
-}
-
-const moveFocus = (e: KeyboardEvent<HTMLDivElement>) => {
-  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]'))
-  const i = items.indexOf(document.activeElement as HTMLElement)
-  const target = {
-    ArrowDown: items[(i + 1) % items.length],
-    ArrowUp: items[(i - 1 + items.length) % items.length],
-    Home: items[0],
-    End: items[items.length - 1],
-  }[e.key]
-  if (!target) return
-  e.preventDefault()
-  target.focus()
-}
-
-export const TaskContextMenu = ({ task, x, y, onClose, onRename }: Props) => {
+/** Trashed tasks only offer restore / delete forever. */
+const TrashMenu = ({ task, x, y, onClose }: Omit<Props, 'onRename'>) => {
   const uid = useUid()
-  const lists = useLists().data ?? []
-  const menuRef = useRef<HTMLDivElement>(null)
+  const run = (action: () => void) => () => {
+    onClose()
+    action()
+  }
+  return (
+    <PopupMenu x={x} y={y} label={`Actions for ${task.title}`} onClose={onClose}>
+      <MenuItem icon={<ArchiveRestore className={MENU_ICON} aria-hidden />} onSelect={run(() => restoreTask(uid, task.id))}>
+        Restore
+      </MenuItem>
+      <MenuItem
+        icon={<Trash2 className="size-4 shrink-0" aria-hidden />}
+        danger
+        onSelect={run(() => {
+          if (confirm(`Delete "${task.title}" forever? This can't be undone.`)) purgeTasks(uid, [task.id])
+        })}
+      >
+        Delete forever
+      </MenuItem>
+    </PopupMenu>
+  )
+}
 
-  useLayoutEffect(() => {
-    if (menuRef.current) place(menuRef.current, x, y)
-  }, [x, y])
+export const TaskContextMenu = (props: Props) => {
+  const { task, x, y, onClose, onRename } = props
+  const uid = useUid()
+  const allTasks = useTasks().data ?? []
+  const dateInput = useRef<HTMLInputElement>(null)
 
-  // Focus the first item; on close return focus to the opener unless something else
-  // (e.g. the inline rename input) already took it.
-  useEffect(() => {
-    const opener = document.activeElement
-    menuRef.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus()
-    return () => {
-      const lost = document.activeElement === document.body || document.activeElement === null
-      if (lost && opener instanceof HTMLElement && opener.isConnected) opener.focus()
-    }
-  }, [])
+  if (task.deletedAt !== null) return <TrashMenu {...props} />
 
   const run = (action: () => void) => () => {
     onClose()
@@ -83,99 +84,79 @@ export const TaskContextMenu = ({ task, x, y, onClose, onRename }: Props) => {
   const save = (patch: TaskPatch) => run(() => updateTask(uid, task.id, patch))
   const skip = skipPatch(task)
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.key === 'Escape' || e.key === 'Tab') {
-      e.preventDefault()
-      e.stopPropagation()
-      onClose()
-      return
-    }
-    moveFocus(e)
-  }
-
-  return createPortal(
-    <>
-      <div
-        aria-hidden
-        className="fixed inset-0 z-40"
-        onPointerDown={onClose}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          onClose()
-        }}
-      />
-      <div
-        ref={menuRef}
-        role="menu"
-        aria-label={`Actions for ${task.title}`}
-        onKeyDown={onKeyDown}
-        className="fixed z-50 max-h-[80vh] w-56 overflow-y-auto rounded-xl border border-line bg-surface p-1 shadow-lg"
-      >
-        <Section label="Due date">
-          {DUE_PRESETS.map((p) => (
-            <button key={p.label} type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={save(reschedulePatch(task, p.days))}>
-              {p.label}
-            </button>
-          ))}
-          {skip && (
-            <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={save(skip)}>
-              Skip this occurrence
-            </button>
+  return (
+    <PopupMenu x={x} y={y} label={`Actions for ${task.title}`} onClose={onClose}>
+      <MenuSection label="Date">
+        <div className="flex justify-between px-1">
+          <IconAction label="Today" onSelect={save(reschedulePatch(task, 0))}>
+            <Sun className="size-5" aria-hidden />
+          </IconAction>
+          <IconAction label="Tomorrow" onSelect={save(reschedulePatch(task, 1))}>
+            <Sunrise className="size-5" aria-hidden />
+          </IconAction>
+          <IconAction label="Next week" onSelect={save(reschedulePatch(task, 7))}>
+            <CalendarPlus className="size-5" aria-hidden />
+          </IconAction>
+          <IconAction label="Pick a date" onSelect={() => dateInput.current?.showPicker()}>
+            <CalendarDays className="size-5" aria-hidden />
+          </IconAction>
+          {task.dueDate && (
+            <IconAction label="Clear date" onSelect={save({ dueDate: null })}>
+              <CalendarX className="size-5" aria-hidden />
+            </IconAction>
           )}
-        </Section>
-        <Section label="Priority">
-          {PRIORITIES.map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="menuitemradio"
-              aria-checked={task.priority === p}
-              tabIndex={-1}
-              className={`${ITEM} capitalize ${PRIORITY_TEXT[p]}`}
-              onClick={save({ priority: p })}
-            >
-              <span className="flex-1">{p}</span>
-              {task.priority === p && <Check className="size-4" aria-hidden />}
-            </button>
-          ))}
-        </Section>
-        <Section label="Move to list">
-          {[{ id: null, name: 'Inbox' }, ...lists].map((l) => (
-            <button
-              key={l.id ?? 'inbox'}
-              type="button"
-              role="menuitemradio"
-              aria-checked={task.listId === l.id}
-              tabIndex={-1}
-              className={ITEM}
-              onClick={save({ listId: l.id })}
-            >
-              <span className="min-w-0 flex-1 truncate">{l.name}</span>
-              {task.listId === l.id && <Check className="size-4" aria-hidden />}
-            </button>
-          ))}
-        </Section>
-        <Section label="Task">
-          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={run(() => onRename(task.id))}>
-            Rename
-          </button>
-          <button type="button" role="menuitem" tabIndex={-1} className={ITEM} onClick={run(() => duplicateTask(uid, task))}>
-            Duplicate
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            className={`${ITEM} text-danger`}
-            onClick={run(() => {
-              if (confirm(`Delete "${task.title}"?`)) deleteTask(uid, task.id)
-            })}
-          >
-            Delete
-          </button>
-        </Section>
-      </div>
-    </>,
-    document.body,
+        </div>
+        <input
+          ref={dateInput}
+          type="date"
+          tabIndex={-1}
+          aria-hidden
+          className="sr-only"
+          onChange={(e) => {
+            if (!e.target.value) return
+            const time = task.dueDate ? toTimeInput(task.dueDate) : ''
+            save({ dueDate: fromInputs(e.target.value, time) })()
+          }}
+        />
+        {skip && (
+          <MenuItem icon={<Repeat className={MENU_ICON} aria-hidden />} onSelect={save(skip)}>
+            Skip this occurrence
+          </MenuItem>
+        )}
+      </MenuSection>
+      <MenuSection label="Priority">
+        <PriorityFlags value={task.priority} onSelect={(priority) => save({ priority })()} />
+      </MenuSection>
+      <MenuSection>
+        <MenuItem
+          icon={task.pinned ? <PinOff className={MENU_ICON} aria-hidden /> : <Pin className={MENU_ICON} aria-hidden />}
+          onSelect={save({ pinned: !task.pinned })}
+        >
+          {task.pinned ? 'Unpin' : 'Pin'}
+        </MenuItem>
+        {task.status === 'open' && (
+          <MenuItem icon={<CircleSlash className={MENU_ICON} aria-hidden />} onSelect={save(wontDoPatch(task))}>
+            Won't Do
+          </MenuItem>
+        )}
+        <MenuSubmenu icon={<FolderInput className={MENU_ICON} aria-hidden />} label="Move to">
+          <MoveToItems task={task} onSelect={(to) => run(() => moveTaskTree(uid, allTasks, task.id, to))()} />
+        </MenuSubmenu>
+        <MenuSubmenu icon={<Tag className={MENU_ICON} aria-hidden />} label="Tags">
+          <TagItems tags={task.tags} onChange={(tags) => updateTask(uid, task.id, { tags })} />
+        </MenuSubmenu>
+      </MenuSection>
+      <MenuSection>
+        <MenuItem icon={<Pencil className={MENU_ICON} aria-hidden />} onSelect={run(() => onRename(task.id))}>
+          Rename
+        </MenuItem>
+        <MenuItem icon={<Copy className={MENU_ICON} aria-hidden />} onSelect={run(() => duplicateTask(uid, task))}>
+          Duplicate
+        </MenuItem>
+        <MenuItem icon={<Trash2 className="size-4 shrink-0" aria-hidden />} danger onSelect={run(() => trashTaskTree(uid, allTasks, task.id))}>
+          Delete
+        </MenuItem>
+      </MenuSection>
+    </PopupMenu>
   )
 }

@@ -1,38 +1,68 @@
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useUid } from '@/features/auth'
-import { completionPatch, groupTasks } from '../../taskLogic'
-import { keyboardSlot, slotFromDrop, sortOrderForMove } from '../../taskOrder'
-import { updateTask, writeSortOrders } from '../../taskRepo'
-import type { Task } from '../../types'
+import { useLists } from '@/features/lists'
+import { buildGroups, groupDefaults, type DisplayGroup, type GroupLayout } from '../../views/grouping'
+import { sectionActions } from '../../views/sectionActions'
+import { isActive } from '../../taskLogic'
+import { keyboardSlot, slotFromDrop, sortOrderForMove } from '../../views/taskOrder'
+import { toggleTask, updateTask, writeSortOrders } from '../../taskRepo'
+import { indexChildren } from '../../tree/taskTree'
+import type { Task, ViewKey } from '../../types'
 import { TaskContextMenu } from '../context-menu/TaskContextMenu'
-import { TaskRow, type RowActions } from '../row/TaskRow'
+import { TaskRow, type RowActions, type RowContext } from '../row/TaskRow'
+import { GroupHeader } from './GroupHeader'
+import { GroupMenu } from './GroupMenu'
+import { GroupQuickAdd } from './GroupQuickAdd'
 import { SortableGroup } from './SortableGroup'
 import { useCollapsedGroups } from './useCollapsedGroups'
+import { useTasks } from '../../useTasks'
 
 type Props = {
   readonly tasks: readonly Task[]
-  /** Completed view is a flat list; others are grouped by due date and manually orderable. */
-  readonly grouped: boolean
+  /** "Show Completed": shown as a flat group at the bottom (empty when hidden). */
+  readonly completed: readonly Task[]
+  readonly showDetails: boolean
+  readonly view: ViewKey
+  readonly layout: GroupLayout
   readonly selectedId: string | undefined
   readonly onOpen: (id: string) => void
+  /** Section whose header is in rename mode; owned by the page so its "Add Section" can open one. */
+  readonly renamingSection: string | null
+  readonly onRenamingSection: (id: string | null) => void
 }
 
 type MenuState = { readonly id: string; readonly x: number; readonly y: number }
 
-export const TaskGroups = ({ tasks, grouped, selectedId, onOpen }: Props) => {
+export const TaskGroups = (props: Props) => {
+  const { tasks, completed, showDetails, view, layout, selectedId, onOpen, renamingSection, onRenamingSection } = props
   const uid = useUid()
   const baseId = useId()
-  const [menu, setMenu] = useState<MenuState | null>(null)
+  const allTasks = useTasks().data ?? []
+  const lists = useLists().data ?? []
+  const [taskMenu, setTaskMenu] = useState<MenuState | null>(null)
+  const [groupMenu, setGroupMenu] = useState<MenuState | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [addingIn, setAddingIn] = useState<string | null>(null)
   const collapse = useCollapsedGroups()
 
-  const groups = grouped ? groupTasks(tasks) : [{ id: 'all', label: '', tasks: [...tasks] }]
-  const menuTask = menu ? tasks.find((t) => t.id === menu.id) : undefined
+  const groups = buildGroups(tasks, layout, completed)
+  // Open subtasks nest under their parent row; completed ones only show in the detail panel.
+  const ctx: RowContext = {
+    selectedId,
+    editingId,
+    subtasksOf: indexChildren(allTasks.filter(isActive)),
+    showDetails,
+  }
+  const list = layout.kind === 'sections' ? layout.list : null
+  const sections = list ? sectionActions(uid, list, allTasks) : null
+  // Section ids are unique, but "Not Sectioned" exists in every list: scope collapse state per list.
+  const collapseKey = (g: DisplayGroup) => (list ? `${list.id}/${g.id}` : g.id)
+  const menuTask = taskMenu ? allTasks.find((t) => t.id === taskMenu.id) : undefined
+  const menuGroup = groupMenu ? groups.find((g) => g.id === groupMenu.id) : undefined
+  const menuSection = menuGroup?.source.kind === 'section' ? menuGroup.source.section : null
 
-  const moveTo = (groupId: string, id: string, slot: number) => {
-    const ordered = groups.find((g) => g.id === groupId)?.tasks ?? []
-    const result = sortOrderForMove(ordered, id, slot)
+  const moveTo = (group: DisplayGroup, id: string, slot: number) => {
+    const result = sortOrderForMove(group.tasks, id, slot)
     switch (result.kind) {
       case 'noop':
         return
@@ -43,75 +73,102 @@ export const TaskGroups = ({ tasks, grouped, selectedId, onOpen }: Props) => {
     }
   }
 
-  const actionsFor = (groupId: string, ordered: readonly Task[]): RowActions => ({
-    onToggle: (task) => updateTask(uid, task.id, completionPatch(task)),
+  const actionsFor = (group: DisplayGroup): RowActions => ({
+    onToggle: (task) => toggleTask(uid, allTasks, task),
     onOpen,
-    onMenu: (id, x, y) => setMenu({ id, x, y }),
+    onMenu: (id, x, y) => setTaskMenu({ id, x, y }),
     onRename: setEditingId,
     onSave: (id, patch) => updateTask(uid, id, patch),
-    onMove: (id, dir) => moveTo(groupId, id, keyboardSlot(ordered, id, dir)),
+    onMove: (id, dir) => moveTo(group, id, keyboardSlot(group.tasks, id, dir)),
   })
 
+  const openAdd = (g: DisplayGroup) => {
+    if (collapse.isCollapsed(collapseKey(g))) collapse.toggle(collapseKey(g))
+    setAddingIn(g.id)
+  }
+
+  /** Index in list.sections where a new section goes, relative to the menu's group. */
+  const sectionIndex = (offset: 0 | 1) => {
+    if (!list || !menuSection) return 0
+    return list.sections.findIndex((s) => s.id === menuSection.id) + offset
+  }
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {groups.map((g) => {
         const listId = `${baseId}-${g.id}`
-        const collapsed = g.label !== '' && collapse.isCollapsed(g.id)
-        const actions = actionsFor(g.id, g.tasks)
+        const labelled = g.label !== ''
+        const collapsed = labelled && collapse.isCollapsed(collapseKey(g))
+        const defaults = groupDefaults(view, g.source)
+        const section = g.source.kind === 'section' ? g.source.section : null
         return (
-          <section key={g.id} aria-label={g.label || 'Tasks'}>
-            {g.label && (
-              <h2>
-                <button
-                  type="button"
-                  aria-expanded={!collapsed}
-                  aria-controls={listId}
-                  onClick={() => collapse.toggle(g.id)}
-                  className="flex h-8 w-full items-center gap-1 rounded-md px-1 text-xs font-semibold tracking-wide text-muted uppercase hover:bg-surface-2/60"
-                >
-                  {collapsed ? (
-                    <ChevronRight className="size-4" aria-hidden />
-                  ) : (
-                    <ChevronDown className="size-4" aria-hidden />
-                  )}
-                  {g.label} <span className="font-normal">{g.tasks.length}</span>
-                </button>
-              </h2>
+          <section key={g.id} aria-label={g.label || (g.source.kind === 'pinned' ? 'Pinned' : 'Tasks')}>
+            {labelled && (
+              <GroupHeader
+                label={g.label}
+                count={g.tasks.length}
+                collapsed={collapsed}
+                controlsId={listId}
+                onToggle={() => collapse.toggle(collapseKey(g))}
+                onAdd={defaults ? () => openAdd(g) : null}
+                onMenu={g.source.kind === 'section' ? (x, y) => setGroupMenu({ id: g.id, x, y }) : null}
+                menuOpen={groupMenu?.id === g.id}
+                rename={
+                  section && sections && renamingSection === section.id
+                    ? { onSave: (name) => sections.rename(section.id, name), onDone: () => onRenamingSection(null) }
+                    : null
+                }
+              />
+            )}
+            {addingIn === g.id && defaults && (
+              <GroupQuickAdd
+                label={g.label}
+                defaults={defaults}
+                topSortOrder={g.tasks[0]?.sortOrder}
+                onClose={() => setAddingIn(null)}
+              />
             )}
             {!collapsed && (
               <ul id={listId}>
-                {grouped ? (
+                {g.source.kind === 'flat' || g.source.kind === 'completed' ? (
+                  g.tasks.map((t) => <TaskRow key={t.id} task={t} ctx={ctx} sortable={undefined} actions={actionsFor(g)} />)
+                ) : (
                   <SortableGroup
                     tasks={g.tasks}
-                    selectedId={selectedId}
-                    editingId={editingId}
-                    actions={actions}
-                    onDrop={(id, from, to) => moveTo(g.id, id, slotFromDrop(from, to))}
+                    ctx={ctx}
+                    actions={actionsFor(g)}
+                    onDrop={(id, from, to) => moveTo(g, id, slotFromDrop(from, to))}
                   />
-                ) : (
-                  g.tasks.map((t) => (
-                    <TaskRow
-                      key={t.id}
-                      task={t}
-                      selected={t.id === selectedId}
-                      editing={t.id === editingId}
-                      sortable={undefined}
-                      actions={actions}
-                    />
-                  ))
                 )}
               </ul>
             )}
           </section>
         )
       })}
-      {menu && menuTask && (
+      {taskMenu && menuTask && (
         <TaskContextMenu
           task={menuTask}
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
+          x={taskMenu.x}
+          y={taskMenu.y}
+          onClose={() => setTaskMenu(null)}
           onRename={setEditingId}
+        />
+      )}
+      {groupMenu && menuGroup && sections && list && (
+        <GroupMenu
+          label={menuGroup.label}
+          section={menuSection}
+          moveTargets={lists.filter((l) => l.id !== list.id)}
+          x={groupMenu.x}
+          y={groupMenu.y}
+          onClose={() => setGroupMenu(null)}
+          actions={{
+            onRename: () => menuSection && onRenamingSection(menuSection.id),
+            onAddAbove: () => onRenamingSection(sections.add(sectionIndex(0))),
+            onAddBelow: () => onRenamingSection(sections.add(sectionIndex(1))),
+            onMoveTo: (target) => menuSection && sections.moveTo(menuSection, target),
+            onDelete: () => menuSection && sections.remove(menuSection),
+          }}
         />
       )}
     </div>

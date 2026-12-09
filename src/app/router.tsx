@@ -8,11 +8,12 @@ import {
 } from '@tanstack/react-router'
 import { z } from 'zod'
 import type { GymTab } from '@/features/gym'
+import { SMART_VIEWS } from '@/features/tasks'
 import { RootGate } from './RootGate'
 import { TaskPage } from './TaskPage'
 
 const taskSearchSchema = z.object({ task: z.string().optional() })
-const smartViewSchema = z.enum(['inbox', 'today', 'week', 'completed'])
+const smartViewSchema = z.enum(SMART_VIEWS)
 // Type-only import keeps the gym module out of the main chunk; satisfies checks the values.
 // Local copy (not imported) so FullCalendar stays out of the main chunk; 'YYYY-MM'.
 const monthSearchSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)

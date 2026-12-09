@@ -11,7 +11,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import type { Task } from '../../types'
-import { TaskRow, type RowActions } from '../row/TaskRow'
+import { TaskRow, type RowActions, type RowContext } from '../row/TaskRow'
 
 // Mouse: small move threshold keeps clicks. Touch: press-and-hold so scrolling and taps still work.
 const POINTER_ACTIVATION = { distance: 5 } as const
@@ -19,8 +19,7 @@ const TOUCH_ACTIVATION = { delay: 200, tolerance: 5 } as const
 
 type RowProps = {
   readonly task: Task
-  readonly selected: boolean
-  readonly editing: boolean
+  readonly ctx: RowContext
   readonly actions: RowActions
 }
 
@@ -42,7 +41,7 @@ const SortableTaskRow = ({ task, ...rest }: RowProps) => {
             {...listeners}
             aria-hidden
             title="Drag to reorder (Alt+Arrow keys)"
-            className="flex h-11 w-5 shrink-0 cursor-grab touch-none items-center justify-center text-muted"
+            className="flex h-11 w-5 shrink-0 pointer-fine:h-9 cursor-grab touch-none items-center justify-center text-muted"
           >
             <GripVertical className="size-4" />
           </span>
@@ -54,15 +53,14 @@ const SortableTaskRow = ({ task, ...rest }: RowProps) => {
 
 type Props = {
   readonly tasks: readonly Task[]
-  readonly selectedId: string | undefined
-  readonly editingId: string | null
+  readonly ctx: RowContext
   readonly actions: RowActions
   /** dnd-kit indices (`to` is post-removal); convert with `slotFromDrop`. */
   readonly onDrop: (id: string, from: number, to: number) => void
 }
 
 /** One DndContext per group, so rows can only be reordered within their group. */
-export const SortableGroup = ({ tasks, selectedId, editingId, actions, onDrop }: Props) => {
+export const SortableGroup = ({ tasks, ctx, actions, onDrop }: Props) => {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: POINTER_ACTIVATION }),
     useSensor(TouchSensor, { activationConstraint: TOUCH_ACTIVATION }),
@@ -83,8 +81,7 @@ export const SortableGroup = ({ tasks, selectedId, editingId, actions, onDrop }:
           <SortableTaskRow
             key={t.id}
             task={t}
-            selected={t.id === selectedId}
-            editing={t.id === editingId}
+            ctx={ctx}
             actions={actions}
           />
         ))}

@@ -14,7 +14,7 @@ const task = (over: Partial<RemindableTask>): RemindableTask => ({
   id: 'a',
   title: 'Task',
   dueDate: '2026-12-09T12:00:00Z',
-  isCompleted: false,
+  isActive: true,
   ...over,
 })
 
@@ -33,7 +33,7 @@ describe('planTaskReminders', () => {
     const plan = planTaskReminders(
       [
         task({ id: 'ok' }),
-        task({ id: 'done', isCompleted: true }),
+        task({ id: 'done', isActive: false }),
         task({ id: 'allDay', dueDate: '2026-12-10' }),
         task({ id: 'past', dueDate: '2026-12-09T09:00:00Z' }),
         task({ id: 'none', dueDate: null }),

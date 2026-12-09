@@ -27,15 +27,15 @@ export type CalendarEvent = {
 /** Tasks with a due date as calendar events; class names drive priority color and completed dimming. */
 export const tasksToEvents = (tasks: readonly Task[]): CalendarEvent[] =>
   tasks.flatMap((t) =>
-    t.dueDate
+    t.dueDate && t.deletedAt === null
       ? [
           {
             id: t.id,
             title: t.title,
             start: t.dueDate,
             allDay: isDateOnly(t.dueDate),
-            editable: !t.isCompleted,
-            classNames: [`cal-prio-${t.priority}`, ...(t.isCompleted ? ['cal-done'] : [])],
+            editable: t.status === 'open',
+            classNames: [`cal-prio-${t.priority}`, ...(t.status !== 'open' ? ['cal-done'] : [])],
           },
         ]
       : [],

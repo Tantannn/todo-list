@@ -17,8 +17,7 @@ const read = (): Collapsed => {
 export const useCollapsedGroups = () => {
   const [collapsed, setCollapsed] = useState(read)
 
-  const toggle = (groupId: string) => {
-    const next = { ...collapsed, [groupId]: !collapsed[groupId] }
+  const commit = (next: Collapsed) => {
     setCollapsed(next)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
@@ -27,5 +26,8 @@ export const useCollapsedGroups = () => {
     }
   }
 
-  return { isCollapsed: (groupId: string) => collapsed[groupId] === true, toggle }
+  return {
+    isCollapsed: (groupId: string) => collapsed[groupId] === true,
+    toggle: (groupId: string) => commit({ ...collapsed, [groupId]: !collapsed[groupId] }),
+  }
 }

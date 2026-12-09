@@ -9,10 +9,13 @@ const task = (over: Partial<Task>): Task =>
     title: 'T',
     notes: '',
     listId: null,
+    sectionId: null,
     dueDate: null,
     priority: 'none',
-    isCompleted: false,
-    completedAt: null,
+    status: 'open',
+    closedAt: null,
+    pinned: false,
+    deletedAt: null,
     rrule: null,
     subtasks: [],
     createdAt: '2026-01-01T00:00:00Z',
@@ -44,7 +47,7 @@ describe('tasksToEvents', () => {
     const events = tasksToEvents([
       task({ id: 'a' }),
       task({ id: 'b', dueDate: '2026-12-09', priority: 'high' }),
-      task({ id: 'c', dueDate: '2026-12-09T10:00:00.000Z', isCompleted: true }),
+      task({ id: 'c', dueDate: '2026-12-09T10:00:00.000Z', status: 'completed' }),
     ])
     expect(events.map((e) => [e.id, e.allDay])).toEqual([
       ['b', true],
@@ -64,7 +67,7 @@ describe('dropDueDate', () => {
   })
   it('makes completed tasks non-editable', () => {
     const [done, open] = tasksToEvents([
-      task({ id: 'a', dueDate: '2026-12-09', isCompleted: true }),
+      task({ id: 'a', dueDate: '2026-12-09', status: 'completed' }),
       task({ id: 'b', dueDate: '2026-12-09' }),
     ])
     expect([done.editable, open.editable]).toEqual([false, true])

@@ -1,4 +1,4 @@
-import type { Task } from './types'
+import type { Task } from '../types'
 
 type Ordered = readonly Pick<Task, 'id' | 'sortOrder'>[]
 

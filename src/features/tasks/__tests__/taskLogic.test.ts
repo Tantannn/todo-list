@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { completionPatch, filterForView, groupTasks, reschedulePatch, skipPatch } from '../taskLogic'
-import type { Task } from '../types'
+import { completedInView, completionPatch, expiredTrash, filterForView, groupTasks, reschedulePatch, skipPatch, wontDoPatch } from '../taskLogic'
+import { taskSchema, type Task } from '../types'
 
 const TODAY = new Date(2026, 11, 9, 12)
 
@@ -9,10 +9,15 @@ const task = (over: Partial<Task>): Task => ({
   title: 'x',
   notes: '',
   listId: null,
+  sectionId: null,
+  parentId: null,
+  comments: [],
   dueDate: null,
   priority: 'none',
-  isCompleted: false,
-  completedAt: null,
+  status: 'open',
+  closedAt: null,
+  pinned: false,
+  deletedAt: null,
   rrule: null,
   subtasks: [],
   tags: [],
@@ -49,46 +54,40 @@ describe('filterForView', () => {
     task({ title: 'listed', listId: 'L1', dueDate: '2026-12-09' }),
     task({ title: 'next', dueDate: '2026-12-15' }),
     task({ title: 'far', dueDate: '2027-02-01' }),
-    task({ title: 'done', isCompleted: true, completedAt: '2026-12-08T00:00:00Z' }),
+    task({ title: 'done', status: 'completed', closedAt: '2026-12-08T00:00:00Z' }),
+    task({ title: 'skipped', status: 'wontDo', closedAt: '2026-12-08T00:00:00Z' }),
+    task({ title: 'binned', deletedAt: '2026-12-08T00:00:00Z' }),
   ]
   const titles = (v: Parameters<typeof filterForView>[1]) =>
-    filterForView(tasks, v, TODAY).map((t) => t.title)
+    filterForView(tasks, v, { today: TODAY }).map((t) => t.title)
 
   it('splits views correctly', () => {
     expect(titles({ kind: 'smart', view: 'inbox' })).toEqual(['inbox', 'next', 'far'])
     expect(titles({ kind: 'smart', view: 'today' })).toEqual(['listed'])
     expect(titles({ kind: 'smart', view: 'week' })).toEqual(['listed', 'next'])
     expect(titles({ kind: 'smart', view: 'completed' })).toEqual(['done'])
+    expect(titles({ kind: 'smart', view: 'wontDo' })).toEqual(['skipped'])
+    expect(titles({ kind: 'smart', view: 'trash' })).toEqual(['binned'])
     expect(titles({ kind: 'list', listId: 'L1' })).toEqual(['listed'])
   })
 
   it('filters open tasks by tag', () => {
-    const tagged = [task({ title: 'a', tags: ['work'] }), task({ title: 'b', tags: ['work'], isCompleted: true })]
-    expect(filterForView(tagged, { kind: 'tag', tag: 'work' }, TODAY).map((t) => t.title)).toEqual(['a'])
+    const tagged = [task({ title: 'a', tags: ['work'] }), task({ title: 'b', tags: ['work'], status: 'completed' })]
+    expect(filterForView(tagged, { kind: 'tag', tag: 'work' }, { today: TODAY }).map((t) => t.title)).toEqual(['a'])
   })
 })
 
 describe('completionPatch', () => {
-  it('rolls a recurring task forward and resets subtasks', () => {
-    const patch = completionPatch(
-      task({
-        dueDate: '2026-12-09',
-        rrule: 'FREQ=DAILY',
-        subtasks: [{ id: 's', title: 's', isCompleted: true }],
-      }),
-      TODAY,
-    )
+  it('rolls a recurring task forward instead of completing it', () => {
+    const patch = completionPatch(task({ dueDate: '2026-12-09', rrule: 'FREQ=DAILY' }), TODAY)
     expect(patch.dueDate).toBe('2026-12-10')
-    expect(patch.isCompleted).toBeUndefined()
-    expect(patch.subtasks?.[0].isCompleted).toBe(false)
+    expect(patch.status).toBeUndefined()
   })
 
   it('completes and un-completes a normal task', () => {
-    expect(completionPatch(task({}), TODAY).isCompleted).toBe(true)
-    expect(completionPatch(task({ isCompleted: true }), TODAY)).toMatchObject({
-      isCompleted: false,
-      completedAt: null,
-    })
+    expect(completionPatch(task({}), TODAY).status).toBe('completed')
+    expect(completionPatch(task({ status: 'completed' }), TODAY)).toMatchObject({ status: 'open', closedAt: null })
+    expect(completionPatch(task({ status: 'wontDo' }), TODAY).status).toBe('open')
   })
 })
 
@@ -106,7 +105,7 @@ describe('skipPatch', () => {
   it('moves a recurring task to the next occurrence without completing', () => {
     const patch = skipPatch(task({ dueDate: '2026-12-09', rrule: 'FREQ=WEEKLY' }), TODAY)
     expect(patch).toMatchObject({ dueDate: '2026-12-16' })
-    expect(patch?.isCompleted).toBeUndefined()
+    expect(patch?.status).toBeUndefined()
   })
 
   it('returns null for non-repeating tasks', () => {
@@ -124,5 +123,59 @@ describe('reschedulePatch', () => {
     const timed = new Date(2026, 11, 1, 9, 30).toISOString()
     const { dueDate } = reschedulePatch(task({ dueDate: timed }), 0, TODAY)
     expect(dueDate).toBe(new Date(2026, 11, 9, 9, 30).toISOString())
+  })
+})
+
+describe('wontDoPatch', () => {
+  it("closes a normal task as won't do, but skips a recurring one", () => {
+    expect(wontDoPatch(task({}), TODAY)).toMatchObject({ status: 'wontDo' })
+    const recurring = wontDoPatch(task({ dueDate: '2026-12-09', rrule: 'FREQ=DAILY' }), TODAY)
+    expect(recurring).toMatchObject({ dueDate: '2026-12-10' })
+    expect(recurring.status).toBeUndefined()
+  })
+})
+
+describe('expiredTrash', () => {
+  it('returns tasks trashed more than 30 days ago', () => {
+    const tasks = [
+      task({ title: 'old', deletedAt: '2026-11-01T00:00:00Z' }),
+      task({ title: 'recent', deletedAt: '2026-12-01T00:00:00Z' }),
+      task({ title: 'live' }),
+    ]
+    expect(expiredTrash(tasks, TODAY)).toEqual(['old'])
+  })
+})
+
+describe('taskSchema legacy docs', () => {
+  it('derives status and closedAt from isCompleted/completedAt', () => {
+    const t = taskSchema.parse({
+      id: 'a',
+      title: 'a',
+      isCompleted: true,
+      completedAt: '2026-12-01T00:00:00Z',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    })
+    expect(t).toMatchObject({ status: 'completed', closedAt: '2026-12-01T00:00:00Z', pinned: false, deletedAt: null })
+    expect(t).not.toHaveProperty('isCompleted')
+  })
+})
+
+describe('completedInView', () => {
+  it('returns completed tasks in the view scope, none for closed views', () => {
+    const done = task({ title: 'done', listId: 'L', status: 'completed', closedAt: '2026-12-01T00:00:00Z' })
+    const open = task({ title: 'open', listId: 'L' })
+    const other = task({ title: 'other', listId: 'M', status: 'completed' })
+    expect(completedInView([done, open, other], { kind: 'list', listId: 'L' }, { today: TODAY }).map((t) => t.id)).toEqual(['done'])
+    expect(completedInView([done], { kind: 'smart', view: 'completed' }, { today: TODAY })).toEqual([])
+  })
+})
+
+describe('hidden lists', () => {
+  it('keeps "do not show" lists out of Today but not out of the list itself', () => {
+    const t = task({ title: 'h', listId: 'H', dueDate: '2026-12-09' })
+    const hiddenLists = new Set(['H'])
+    expect(filterForView([t], { kind: 'smart', view: 'today' }, { today: TODAY, hiddenLists })).toEqual([])
+    expect(filterForView([t], { kind: 'list', listId: 'H' }, { today: TODAY, hiddenLists })).toHaveLength(1)
   })
 })

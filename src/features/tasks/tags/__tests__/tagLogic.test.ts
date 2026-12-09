@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseTags, tagCounts } from '../tagLogic'
-import type { Task } from '../types'
+import type { Task } from '../../types'
 
 describe('parseTags', () => {
   it('extracts and strips #tags, lowercased and deduped', () => {
@@ -16,7 +16,7 @@ describe('parseTags', () => {
 
 describe('tagCounts', () => {
   it('counts open tasks per tag, most used first', () => {
-    const t = (tags: string[], isCompleted = false) => ({ tags, isCompleted }) as Task
+    const t = (tags: string[], done = false) => ({ tags, status: done ? 'completed' : 'open', deletedAt: null }) as Task
     expect(tagCounts([t(['b', 'a']), t(['b']), t(['a'], true)])).toEqual([
       { tag: 'b', count: 2 },
       { tag: 'a', count: 1 },

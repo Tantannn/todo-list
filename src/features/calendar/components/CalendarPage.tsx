@@ -98,7 +98,7 @@ export const CalendarPage = ({ month, onMonthChange, onMenu }: Props) => {
           onKeyDown={(e) => e.key === 'Escape' && setOpenTaskId(null)}
           className="pt-safe pb-safe outline-none fixed inset-0 z-20 bg-surface lg:static lg:z-auto lg:w-96 lg:shrink-0 lg:border-l lg:border-line"
         >
-          <TaskDetail task={openTask} lists={lists.data ?? []} onClose={() => setOpenTaskId(null)} />
+          <TaskDetail task={openTask} lists={lists.data ?? []} onOpen={setOpenTaskId} onClose={() => setOpenTaskId(null)} />
         </aside>
       )}
     </>

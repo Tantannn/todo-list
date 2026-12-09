@@ -1,7 +1,6 @@
 import {
   arrayUnion,
   collection,
-  deleteDoc,
   doc,
   setDoc,
   updateDoc,
@@ -9,7 +8,9 @@ import {
   type QuerySnapshot,
 } from 'firebase/firestore'
 import { db } from '@/core/firebase'
-import { taskSchema, type Priority, type Subtask, type Task, type TaskPatch } from './types'
+import { completionPatch } from './taskLogic'
+import { descendantIds, type ChildDoc } from './tree/taskTree'
+import { taskSchema, type Comment, type Priority, type Task, type TaskPatch } from './types'
 
 const tasksCol = (uid: string) => collection(db, 'users', uid, 'tasks')
 
@@ -28,12 +29,13 @@ const logWriteError = (err: unknown) => console.error('[tasks] write failed', er
 export type NewTask = {
   readonly title: string
   readonly listId: string | null
+  readonly sectionId?: string | null
   readonly dueDate?: string | null
   readonly priority?: Priority
   readonly rrule?: string | null
   readonly tags?: readonly string[]
   readonly notes?: string
-  readonly subtasks?: readonly Subtask[]
+  readonly parentId?: string | null
   /** Defaults to Date.now(), which puts new tasks at the end of their group. */
   readonly sortOrder?: number
 }
@@ -47,12 +49,17 @@ export const createTask = (uid: string, input: NewTask): string => {
     title: input.title,
     notes: input.notes ?? '',
     listId: input.listId,
+    sectionId: input.sectionId ?? null,
+    parentId: input.parentId ?? null,
     dueDate: input.dueDate ?? null,
     priority: input.priority ?? 'none',
-    isCompleted: false,
-    completedAt: null,
+    status: 'open',
+    closedAt: null,
+    pinned: false,
+    deletedAt: null,
     rrule: input.rrule ?? null,
-    subtasks: [...(input.subtasks ?? [])],
+    subtasks: [],
+    comments: [],
     tags: [...(input.tags ?? [])],
     sortOrder: input.sortOrder ?? Date.now(),
     createdAt: now,
@@ -62,17 +69,18 @@ export const createTask = (uid: string, input: NewTask): string => {
   return ref.id
 }
 
-/** Copy placed right after the original; subtasks get fresh ids. */
+/** Copy placed right after the original (its subtasks are not copied). */
 export const duplicateTask = (uid: string, task: Task): string =>
   createTask(uid, {
     title: task.title,
     listId: task.listId,
+    sectionId: task.sectionId,
+    parentId: task.parentId,
     dueDate: task.dueDate,
     priority: task.priority,
     rrule: task.rrule,
     tags: task.tags,
     notes: task.notes,
-    subtasks: task.subtasks.map((s) => ({ ...s, id: crypto.randomUUID() })),
     sortOrder: task.sortOrder + 0.5,
   })
 
@@ -82,26 +90,165 @@ export const updateTask = (uid: string, id: string, patch: TaskPatch) => {
   )
 }
 
-/** Atomic append: safe even if the task's subtasks changed while an AI request was in flight. */
-export const appendSubtasks = (uid: string, id: string, titles: readonly string[]) => {
-  const subtasks: Subtask[] = titles.map((title) => ({ id: crypto.randomUUID(), title, isCompleted: false }))
-  updateDoc(doc(tasksCol(uid), id), {
-    subtasks: arrayUnion(...subtasks),
-    updatedAt: new Date().toISOString(),
-  }).catch(logWriteError)
+/** New subtasks at the end of the parent's children; they live where the parent lives. */
+export const createChildTasks = (uid: string, parent: Task, titles: readonly string[], afterOrder = 0) =>
+  titles.map((title, i) =>
+    createTask(uid, {
+      title,
+      parentId: parent.id,
+      listId: parent.listId,
+      sectionId: parent.sectionId,
+      sortOrder: afterOrder + i + 1,
+    }),
+  )
+
+/** Check/uncheck. A recurring task that rolls forward also reopens its completed subtasks. */
+export const toggleTask = (uid: string, tasks: readonly Task[], task: Task) => {
+  const patch = completionPatch(task)
+  const rolled = task.status === 'open' && patch.status === undefined
+  const subtree = new Set(rolled ? descendantIds(tasks, task.id) : [])
+  const reopen = tasks.filter((t) => t.status === 'completed' && subtree.has(t.id))
+  if (reopen.length === 0) return updateTask(uid, task.id, patch)
+  const batch = writeBatch(db)
+  batch.update(doc(tasksCol(uid), task.id), { updatedAt: new Date().toISOString(), ...patch })
+  for (const t of reopen) batch.update(doc(tasksCol(uid), t.id), { status: 'open', closedAt: null, updatedAt: patch.updatedAt })
+  batch.commit().catch(logWriteError)
 }
 
-export const moveTasksToInbox =(uid: string, tasks: readonly Task[], listId: string) => {
+export type Placement = { readonly listId: string | null; readonly sectionId: string | null }
+
+/** Moving a task takes its subtree along; a moved subtask leaves its parent and becomes top-level. */
+export const moveTaskTree = (uid: string, tasks: readonly Task[], id: string, to: Placement) => {
+  const batch = writeBatch(db)
+  const now = new Date().toISOString()
+  batch.update(doc(tasksCol(uid), id), { ...to, parentId: null, updatedAt: now })
+  for (const t of descendantIds(tasks, id)) batch.update(doc(tasksCol(uid), t), { ...to, updatedAt: now })
+  batch.commit().catch(logWriteError)
+}
+
+/** Trashing a task trashes its subtree; restore is per task (orphans show at top level). */
+export const trashTaskTree = (uid: string, tasks: readonly Task[], id: string) => {
+  const batch = writeBatch(db)
+  const now = new Date().toISOString()
+  for (const t of [id, ...descendantIds(tasks, id)]) batch.update(doc(tasksCol(uid), t), { deletedAt: now, updatedAt: now })
+  batch.commit().catch(logWriteError)
+}
+
+export const addComment = (uid: string, id: string, text: string) => {
+  const comment: Comment = { id: crypto.randomUUID(), text, createdAt: new Date().toISOString() }
+  updateDoc(doc(tasksCol(uid), id), { comments: arrayUnion(comment), updatedAt: comment.createdAt }).catch(logWriteError)
+}
+
+/** One-time: legacy embedded subtasks become child task docs (idempotent ids, one batch per parent). */
+export const writeSubtaskMigration = (uid: string, creates: readonly ChildDoc[], parentIds: readonly string[]) => {
+  const now = new Date().toISOString()
+  for (const parentId of parentIds) {
+    const batch = writeBatch(db)
+    for (const c of creates.filter((x) => x.parent.id === parentId)) {
+      const child: Task = {
+        id: c.id,
+        title: c.title,
+        notes: '',
+        listId: c.parent.listId,
+        sectionId: c.parent.sectionId,
+        parentId,
+        dueDate: null,
+        priority: 'none',
+        status: c.completed ? 'completed' : 'open',
+        closedAt: c.completed ? now : null,
+        pinned: false,
+        deletedAt: c.parent.deletedAt,
+        rrule: null,
+        subtasks: [],
+        comments: [],
+        tags: [],
+        sortOrder: c.sortOrder,
+        createdAt: now,
+        updatedAt: now,
+      }
+      batch.set(doc(tasksCol(uid), c.id), child)
+    }
+    batch.update(doc(tasksCol(uid), parentId), { subtasks: [], updatedAt: now })
+    batch.commit().catch(logWriteError)
+  }
+}
+
+export const moveTasksToInbox = (uid: string, tasks: readonly Task[], listId: string) => {
   const batch = writeBatch(db)
   const now = new Date().toISOString()
   for (const t of tasks) {
-    if (t.listId === listId) batch.update(doc(tasksCol(uid), t.id), { listId: null, updatedAt: now })
+    if (t.listId === listId) batch.update(doc(tasksCol(uid), t.id), { listId: null, sectionId: null, updatedAt: now })
   }
   batch.commit().catch(logWriteError)
 }
 
-export const deleteTask =(uid: string, id: string) => {
-  deleteDoc(doc(tasksCol(uid), id)).catch(logWriteError)
+/** Deleted section: its tasks fall back to "Not Sectioned". */
+export const clearSection = (uid: string, tasks: readonly Task[], sectionId: string) => {
+  const batch = writeBatch(db)
+  const now = new Date().toISOString()
+  for (const t of tasks) {
+    if (t.sectionId === sectionId) batch.update(doc(tasksCol(uid), t.id), { sectionId: null, updatedAt: now })
+  }
+  batch.commit().catch(logWriteError)
+}
+
+/** Soft delete: shows in Trash until restored or purged. */
+export const trashTask = (uid: string, id: string) => updateTask(uid, id, { deletedAt: new Date().toISOString() })
+
+export const restoreTask = (uid: string, id: string) => updateTask(uid, id, { deletedAt: null })
+
+/** Permanent delete (Trash: delete forever, empty, 30-day purge). Batches cap at 500 writes. */
+export const purgeTasks = (uid: string, ids: readonly string[]) => {
+  for (let i = 0; i < ids.length; i += 500) {
+    const batch = writeBatch(db)
+    for (const id of ids.slice(i, i + 500)) batch.delete(doc(tasksCol(uid), id))
+    batch.commit().catch(logWriteError)
+  }
+}
+
+/** A section moved to another list takes its tasks along (sectionId stays the same). */
+export const moveSectionTasks = (uid: string, tasks: readonly Task[], sectionId: string, listId: string) => {
+  const batch = writeBatch(db)
+  const now = new Date().toISOString()
+  for (const t of tasks) {
+    if (t.sectionId === sectionId) batch.update(doc(tasksCol(uid), t.id), { listId, updatedAt: now })
+  }
+  batch.commit().catch(logWriteError)
+}
+
+/**
+ * "Duplicate list": copies the list's open tasks (subtasks keep their tree) into `toListId`.
+ * `sectionMap` maps old section ids to the copy's new ones.
+ */
+export const copyListTasks = (
+  uid: string,
+  tasks: readonly Task[],
+  fromListId: string,
+  toListId: string,
+  sectionMap: ReadonlyMap<string, string>,
+) => {
+  const source = tasks.filter((t) => t.listId === fromListId && t.deletedAt === null && t.status === 'open')
+  const newIds = new Map(source.map((t) => [t.id, doc(tasksCol(uid)).id]))
+  const now = new Date().toISOString()
+  for (let i = 0; i < source.length; i += 500) {
+    const batch = writeBatch(db)
+    for (const t of source.slice(i, i + 500)) {
+      const id = newIds.get(t.id) as string
+      const copy: Task = {
+        ...t,
+        id,
+        listId: toListId,
+        sectionId: t.sectionId ? (sectionMap.get(t.sectionId) ?? null) : null,
+        // A parent that wasn't copied (closed/trashed) leaves the copy top-level.
+        parentId: t.parentId ? (newIds.get(t.parentId) ?? null) : null,
+        comments: [],
+        createdAt: now,
+        updatedAt: now,
+      }
+      batch.set(doc(tasksCol(uid), id), copy)
+    }
+    batch.commit().catch(logWriteError)
+  }
 }
 
 /** Re-spaced sortOrders for one group, written atomically. */

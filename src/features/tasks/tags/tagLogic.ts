@@ -1,4 +1,5 @@
-import type { Task } from './types'
+import { isActive } from '../taskLogic'
+import type { Task } from '../types'
 
 const TAG_RE = /(^|\s)#([\p{L}\p{N}_-]+)/gu
 
@@ -24,7 +25,7 @@ export type TagCount = { readonly tag: string; readonly count: number }
 export const tagCounts = (tasks: readonly Task[]): TagCount[] => {
   const counts = new Map<string, number>()
   for (const t of tasks) {
-    if (t.isCompleted) continue
+    if (!isActive(t)) continue
     for (const tag of t.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
   }
   return [...counts]

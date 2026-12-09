@@ -1,24 +1,22 @@
 import { Loader2, Plus, Sparkles } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { toDayKey } from '@/core/dates'
 import { useUid } from '@/features/auth'
 import { useLists } from '@/features/lists'
 import { parseQuickAdd } from '@/services/aiService'
-import { parseTags } from '../tagLogic'
+import { parseTags } from '../tags/tagLogic'
 import { createTask } from '../taskRepo'
+import { viewDefaults } from '../views/grouping'
 import type { ViewKey } from '../types'
-
-/** New tasks inherit context from the current view (list, or today's date). */
-const defaultsFor = (view: ViewKey): { listId: string | null; dueDate: string | null; tags: string[] } => {
-  if (view.kind === 'list') return { listId: view.listId, dueDate: null, tags: [] }
-  if (view.kind === 'tag') return { listId: null, dueDate: null, tags: [view.tag] }
-  if (view.view === 'today' || view.view === 'week') return { listId: null, dueDate: toDayKey(new Date()), tags: [] }
-  return { listId: null, dueDate: null, tags: [] }
-}
 
 const mergeTags = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])]
 
-export const QuickAdd = ({ view }: { readonly view: ViewKey }) => {
+type Props = {
+  readonly view: ViewKey
+  /** Bottom sheet on phones focuses the input as soon as it opens. */
+  readonly autoFocus?: boolean
+}
+
+export const QuickAdd = ({ view, autoFocus = false }: Props) => {
   const uid = useUid()
   const lists = useLists().data ?? []
   const [title, setTitle] = useState('')
@@ -27,7 +25,7 @@ export const QuickAdd = ({ view }: { readonly view: ViewKey }) => {
   const [error, setError] = useState<string | null>(null)
 
   const submitAi = async (text: string, tags: readonly string[]) => {
-    const defaults = defaultsFor(view)
+    const defaults = viewDefaults(view)
     setPending(true)
     setError(null)
     const result = await parseQuickAdd(text, lists.map((l) => l.name))
@@ -55,7 +53,7 @@ export const QuickAdd = ({ view }: { readonly view: ViewKey }) => {
       void submitAi(parsed.title, parsed.tags)
       return
     }
-    const defaults = defaultsFor(view)
+    const defaults = viewDefaults(view)
     createTask(uid, { ...defaults, title: parsed.title, tags: mergeTags(defaults.tags, parsed.tags) })
     setTitle('')
   }
@@ -69,13 +67,14 @@ export const QuickAdd = ({ view }: { readonly view: ViewKey }) => {
           <Plus className="size-5 text-muted" aria-hidden />
         )}
         <input
+          autoFocus={autoFocus}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           readOnly={pending}
           placeholder={aiOn ? 'e.g. "Gym every Mon 7am, high priority"' : 'Add task, #tag, press Enter to save'}
           aria-label="New task title"
           enterKeyHint="done"
-          className="h-12 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted"
+          className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted pointer-fine:h-10"
         />
         <button
           type="button"
@@ -86,7 +85,7 @@ export const QuickAdd = ({ view }: { readonly view: ViewKey }) => {
             setAiOn(!aiOn)
             setError(null)
           }}
-          className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${aiOn ? 'text-accent' : 'text-muted'}`}
+          className={`flex size-12 shrink-0 items-center justify-center rounded-xl pointer-fine:size-10 ${aiOn ? 'text-accent' : 'text-muted'}`}
         >
           <Sparkles className="size-5" aria-hidden />
         </button>

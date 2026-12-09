@@ -1,9 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import {
+  Archive,
   Calendar,
+  ChevronDown,
+  ChevronRight,
   CalendarDays,
   CalendarRange,
   CheckCircle2,
+  CircleSlash,
   Dumbbell,
   Flame,
   Hash,
@@ -13,49 +17,56 @@ import {
   Plus,
   Settings,
   Sun,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react'
 import { signOut } from 'firebase/auth'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { auth } from '@/core/firebase'
 import { useTheme } from '@/core/useTheme'
-import { useUid } from '@/features/auth'
-import { createList, LIST_COLORS, useLists } from '@/features/lists'
+import { listsHiddenFromSmart, sidebarLists, useLists, type TaskList } from '@/features/lists'
 import { filterForView, useTagCounts, useTasks, type SmartView } from '@/features/tasks'
+import { EditListDialog } from './EditListDialog'
+import { ListGroup } from './ListGroup'
+import { useListActions } from './useListActions'
 
-const SMART_VIEWS = [
+type SmartLink = { view: SmartView; label: string; icon: LucideIcon }
+
+const TOP_VIEWS = [
   { view: 'inbox', label: 'Inbox', icon: Inbox },
   { view: 'today', label: 'Today', icon: CalendarDays },
   { view: 'week', label: 'Next 7 Days', icon: CalendarRange },
+] as const satisfies readonly SmartLink[]
+
+// TickTick keeps closed/deleted tasks at the bottom, without counts.
+const CLOSED_VIEWS = [
   { view: 'completed', label: 'Completed', icon: CheckCircle2 },
-] as const satisfies readonly { view: SmartView; label: string; icon: LucideIcon }[]
+  { view: 'wontDo', label: "Won't Do", icon: CircleSlash },
+  { view: 'trash', label: 'Trash', icon: Trash2 },
+] as const satisfies readonly SmartLink[]
 
 const ITEM =
-  'flex h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent'
-const ACTIVE = { className: 'bg-surface-2 font-medium text-accent' }
+  'flex h-11 items-center gap-3 rounded-lg px-3 text-sm pointer-fine:h-9 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent'
+const ACTIVE_CLASS = 'bg-surface-2 font-medium text-accent'
+const ACTIVE = { className: ACTIVE_CLASS }
 
 export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => {
-  const uid = useUid()
   const { theme, toggle } = useTheme()
+  const listActions = useListActions()
   const tasks = useTasks().data ?? []
   const lists = useLists().data ?? []
   const tags = useTagCounts()
   const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-
-  const addList = (e: FormEvent) => {
-    e.preventDefault()
-    const trimmed = name.trim()
-    if (trimmed) createList(uid, trimmed, LIST_COLORS[lists.length % LIST_COLORS.length])
-    setName('')
-    setAdding(false)
-  }
+  const [showArchived, setShowArchived] = useState(false)
+  const groups = sidebarLists(lists)
+  const hiddenLists = listsHiddenFromSmart(lists)
+  const listCount = (l: TaskList) => filterForView(tasks, { kind: 'list', listId: l.id }).length
 
   const count = (n: number) => (n > 0 ? <span className="ml-auto text-xs text-muted">{n}</span> : null)
 
   return (
     <nav aria-label="Main" className="pt-safe pb-safe flex h-full flex-col gap-1 overflow-y-auto p-2">
-      {SMART_VIEWS.map(({ view, label, icon: Icon }) => (
+      {TOP_VIEWS.map(({ view, label, icon: Icon }) => (
         <Link
           key={view}
           to="/view/$view"
@@ -66,9 +77,10 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
         >
           <Icon className="size-5" aria-hidden />
           {label}
-          {view !== 'completed' && count(filterForView(tasks, { kind: 'smart', view }).length)}
+          {count(filterForView(tasks, { kind: 'smart', view }, { hiddenLists }).length)}
         </Link>
       ))}
+      <ListGroup lists={groups.pinned} count={listCount} onNavigate={onNavigate} itemClass={ITEM} activeClass={ACTIVE_CLASS} />
 
       <Link
         to="/gym"
@@ -90,38 +102,29 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
       </Link>
 
       <h2 className="mt-4 px-3 text-xs font-semibold tracking-wide text-muted uppercase">Lists</h2>
-      {lists.map((l) => (
-        <Link
-          key={l.id}
-          to="/list/$listId"
-          params={{ listId: l.id }}
-          onClick={onNavigate}
-          className={ITEM}
-          activeProps={ACTIVE}
-        >
-          {/* list color is user data, so it's a computed inline style */}
-          <span className="size-3 rounded-full" style={{ background: l.color }} aria-hidden />
-          <span className="truncate">{l.name}</span>
-          {count(filterForView(tasks, { kind: 'list', listId: l.id }).length)}
-        </Link>
-      ))}
-      {adding ? (
-        <form onSubmit={addList}>
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={addList}
-            onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
-            placeholder="List name"
-            aria-label="New list name"
-            className="h-11 w-full rounded-lg border border-accent bg-bg px-3 text-sm outline-none"
-          />
-        </form>
-      ) : (
-        <button type="button" onClick={() => setAdding(true)} className={`${ITEM} text-muted`}>
-          <Plus className="size-5" aria-hidden /> Add List
-        </button>
+      <ListGroup lists={groups.regular} count={listCount} onNavigate={onNavigate} itemClass={ITEM} activeClass={ACTIVE_CLASS} />
+      <button type="button" onClick={() => setAdding(true)} className={`${ITEM} text-muted`}>
+        <Plus className="size-5" aria-hidden /> Add List
+      </button>
+      {adding && <EditListDialog list={null} onSave={listActions.create} onClose={() => setAdding(false)} />}
+      {groups.archived.length > 0 && (
+        <>
+          <button
+            type="button"
+            aria-expanded={showArchived}
+            onClick={() => setShowArchived(!showArchived)}
+            className={`${ITEM} text-muted`}
+          >
+            <Archive className="size-5" aria-hidden />
+            <span className="flex-1 text-left">Archived Lists</span>
+            {showArchived ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+          </button>
+          {showArchived && (
+            <div className="pl-3">
+              <ListGroup lists={groups.archived} count={listCount} onNavigate={onNavigate} itemClass={ITEM} activeClass={ACTIVE_CLASS} />
+            </div>
+          )}
+        </>
       )}
 
       {tags.length > 0 && (
@@ -134,6 +137,15 @@ export const Sidebar = ({ onNavigate }: { readonly onNavigate: () => void }) => 
           {count(n)}
         </Link>
       ))}
+
+      <div className="mt-4 border-t border-line pt-2">
+        {CLOSED_VIEWS.map(({ view, label, icon: Icon }) => (
+          <Link key={view} to="/view/$view" params={{ view }} onClick={onNavigate} className={ITEM} activeProps={ACTIVE}>
+            <Icon className="size-5" aria-hidden />
+            {label}
+          </Link>
+        ))}
+      </div>
 
       <Link to="/settings" onClick={onNavigate} className={`${ITEM} mt-auto`} activeProps={ACTIVE}>
         <Settings className="size-5" aria-hidden />

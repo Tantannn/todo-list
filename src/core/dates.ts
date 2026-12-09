@@ -40,3 +40,14 @@ export const formatDue = (iso: string, today: Date = new Date()): string => {
         : new Date(`${key}T00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   return isDateOnly(iso) ? label : `${label} ${toTimeInput(iso)}`
 }
+
+/** Detail-panel label, TickTick-style: "Today, 9 Dec, 20:00" / "Wed, 16 Dec". */
+export const formatDueLong = (iso: string, today: Date = new Date()): string => {
+  const key = dueDayKey(iso)
+  const day = new Date(`${key}T00:00`)
+  const relative =
+    key === toDayKey(today) ? 'Today' : key === toDayKey(addDays(today, 1)) ? 'Tomorrow' : key === toDayKey(addDays(today, -1)) ? 'Yesterday' : null
+  const date = day.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const head = relative ? `${relative}, ${date}` : `${day.toLocaleDateString(undefined, { weekday: 'short' })}, ${date}`
+  return isDateOnly(iso) ? head : `${head}, ${toTimeInput(iso)}`
+}

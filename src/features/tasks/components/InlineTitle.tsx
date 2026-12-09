@@ -5,10 +5,11 @@ type Props = {
   readonly onSave: (title: string) => void
   /** refocus: true when the user ended with Enter/Escape (focus returns to the row). */
   readonly onDone: (refocus: boolean) => void
+  readonly label?: string
 }
 
 /** Enter/blur save, Escape cancels; an empty title is rejected (Enter) or reverted (blur). */
-export const InlineTitle = ({ title, onSave, onDone }: Props) => {
+export const InlineTitle = ({ title, onSave, onDone, label = 'Task title' }: Props) => {
   const closed = useRef(false)
   const [draft, setDraft] = useState(title)
   const [invalid, setInvalid] = useState(false)
@@ -29,7 +30,7 @@ export const InlineTitle = ({ title, onSave, onDone }: Props) => {
     <input
       autoFocus
       value={draft}
-      aria-label="Task title"
+      aria-label={label}
       aria-invalid={invalid}
       onChange={(e) => {
         setDraft(e.target.value)

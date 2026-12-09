@@ -5,7 +5,8 @@ export type RemindableTask = {
   readonly id: string
   readonly title: string
   readonly dueDate: string | null
-  readonly isCompleted: boolean
+  /** Open and not trashed. */
+  readonly isActive: boolean
 }
 
 export type PlannedReminder = {
@@ -37,7 +38,7 @@ export const isTaskReminderId = (id: number): boolean => id >= TASK_ID_MIN
 export const planTaskReminders = (tasks: readonly RemindableTask[], now: Date): PlannedReminder[] =>
   tasks
     .flatMap((t) => {
-      if (t.isCompleted || !t.dueDate || isDateOnly(t.dueDate)) return []
+      if (!t.isActive || !t.dueDate || isDateOnly(t.dueDate)) return []
       const at = new Date(t.dueDate)
       if (at.getTime() <= now.getTime()) return []
       return [{ id: notificationIdFor(t.id), title: 'Task due', body: t.title, at }]

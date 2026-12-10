@@ -2,8 +2,8 @@ import { Check, X } from 'lucide-react'
 import { useState } from 'react'
 import { EQUIPMENT, EXERCISE_LIBRARY, MUSCLES, type Equipment, type Muscle } from '../../exercises/exerciseLibrary'
 import { EQUIPMENT_LABEL, MUSCLE_LABEL, filterExercises } from '../../exercises/exerciseLogic'
-import type { ExercisePick } from '../../routineLogic'
-import { useCustomExercises } from '../../useGymData'
+import type { ExercisePick } from '../../routines/routineLogic'
+import { useCustomExercises } from '../../data/useGymData'
 import { CustomExerciseForm } from './CustomExerciseForm'
 
 type Props = { readonly onClose: () => void } & (

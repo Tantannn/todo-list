@@ -22,9 +22,14 @@ export type Comment = z.infer<typeof commentSchema>
 export const TASK_STATUSES = ['open', 'completed', 'wontDo'] as const
 export type TaskStatus = (typeof TASK_STATUSES)[number]
 
+/** A note is an item without a checkbox, due date or repeat; it stays 'open'. */
+export const TASK_KINDS = ['task', 'note'] as const
+export type TaskKind = (typeof TASK_KINDS)[number]
+
 const taskFields = z.object({
   id: z.string(),
   title: z.string(),
+  kind: z.enum(TASK_KINDS).default('task'),
   notes: z.string().default(''),
   listId: z.string().nullable().default(null),
   /** Section within the list; null (or a deleted section's id) shows under "Not Sectioned". */

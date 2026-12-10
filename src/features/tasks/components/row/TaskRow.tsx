@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, ListTree, MoreHorizontal, Repeat } from 'lucide-react'
+import { ChevronDown, ChevronRight, ListTree, MoreHorizontal, Repeat, StickyNote } from 'lucide-react'
 import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { dueDayKey, formatDue, toDayKey } from '@/core/dates'
 import type { ChildIndex } from '../../tree/taskTree'
@@ -88,12 +88,18 @@ export const TaskRow = ({ task, ctx, sortable, ref, actions }: Props) => {
         className={`flex items-center rounded-lg ${selected ? 'bg-surface-2' : 'hover:bg-surface-2/60'}`}
       >
         {sortable?.handle}
-        <PriorityCheckbox
-          status={task.status}
-          priority={task.priority}
-          label={`Complete ${task.title}`}
-          onToggle={() => actions.onToggle(task)}
-        />
+        {task.kind === 'note' ? (
+          <span className="flex size-11 shrink-0 items-center justify-center text-muted pointer-fine:size-9">
+            <StickyNote className="size-4" aria-label="Note" />
+          </span>
+        ) : (
+          <PriorityCheckbox
+            status={task.status}
+            priority={task.priority}
+            label={`Complete ${task.title}`}
+            onToggle={() => actions.onToggle(task)}
+          />
+        )}
         {editing ? (
           <InlineTitle
             title={task.title}

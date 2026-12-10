@@ -10,7 +10,7 @@ import {
 import { db } from '@/core/firebase'
 import { completionPatch } from './taskLogic'
 import { descendantIds, type ChildDoc } from './tree/taskTree'
-import { taskSchema, type Comment, type Priority, type Task, type TaskPatch } from './types'
+import { taskSchema, type Comment, type Priority, type Task, type TaskKind, type TaskPatch } from './types'
 
 const tasksCol = (uid: string) => collection(db, 'users', uid, 'tasks')
 
@@ -28,6 +28,7 @@ const logWriteError = (err: unknown) => console.error('[tasks] write failed', er
 
 export type NewTask = {
   readonly title: string
+  readonly kind?: TaskKind
   readonly listId: string | null
   readonly sectionId?: string | null
   readonly dueDate?: string | null
@@ -44,20 +45,23 @@ export type NewTask = {
 export const createTask = (uid: string, input: NewTask): string => {
   const ref = doc(tasksCol(uid))
   const now = new Date().toISOString()
+  // Notes never carry a date or repeat, even if quick-add parsed one.
+  const isNote = input.kind === 'note'
   const task: Task = {
     id: ref.id,
     title: input.title,
+    kind: input.kind ?? 'task',
     notes: input.notes ?? '',
     listId: input.listId,
     sectionId: input.sectionId ?? null,
     parentId: input.parentId ?? null,
-    dueDate: input.dueDate ?? null,
+    dueDate: isNote ? null : (input.dueDate ?? null),
     priority: input.priority ?? 'none',
     status: 'open',
     closedAt: null,
     pinned: false,
     deletedAt: null,
-    rrule: input.rrule ?? null,
+    rrule: isNote ? null : (input.rrule ?? null),
     subtasks: [],
     comments: [],
     tags: [...(input.tags ?? [])],
@@ -73,6 +77,7 @@ export const createTask = (uid: string, input: NewTask): string => {
 export const duplicateTask = (uid: string, task: Task): string =>
   createTask(uid, {
     title: task.title,
+    kind: task.kind,
     listId: task.listId,
     sectionId: task.sectionId,
     parentId: task.parentId,
@@ -148,6 +153,7 @@ export const writeSubtaskMigration = (uid: string, creates: readonly ChildDoc[],
       const child: Task = {
         id: c.id,
         title: c.title,
+        kind: 'task',
         notes: '',
         listId: c.parent.listId,
         sectionId: c.parent.sectionId,

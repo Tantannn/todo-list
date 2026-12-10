@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { MAX_WEIGHT_KG } from '../../types'
-import { displayWeight, storedWeight, type WeightEntry } from '../../weightLogic'
-import { useWeightPrefs } from '../../weightPrefs'
+import { displayWeight, storedWeight, type WeightEntry } from '../../weight/weightLogic'
+import { useWeightPrefs } from '../../weight/weightPrefs'
 import { NUM_INPUT } from './styles'
 
 type Props = {

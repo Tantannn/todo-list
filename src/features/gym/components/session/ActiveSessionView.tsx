@@ -2,8 +2,8 @@ import { Plus } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
 import { useState } from 'react'
 import { useUid } from '@/features/auth'
-import { setActiveSession } from '../../activeSessionStore'
-import { saveWorkout } from '../../gymRepo'
+import { setActiveSession } from '../../session/activeSessionStore'
+import { saveWorkout } from '../../data/gymRepo'
 import {
   addExercises,
   addSet,
@@ -20,15 +20,15 @@ import {
   startRest,
   updateSet,
   type Rest,
-} from '../../sessionLogic'
+} from '../../session/sessionLogic'
 import type { ActiveSession, Workout, WorkoutExercise, WorkoutSet } from '../../types'
-import { moveItem } from '../../routineLogic'
-import { useRoutines } from '../../useGymData'
-import { useTick } from '../../useTick'
+import { moveItem } from '../../routines/routineLogic'
+import { useRoutines } from '../../data/useGymData'
+import { useTick } from '@/core/useTick'
 import { SortableList } from '../exercise-card/SortableList'
 import { ExercisePicker } from '../picker/ExercisePicker'
 import { ExerciseCard } from './ExerciseCard'
-import { offerRoutineSave } from './offerRoutineSave'
+import { routineSaveOffer } from './offerRoutineSave'
 import { RestBar } from './RestBar'
 
 type Picking = { readonly kind: 'add' } | { readonly kind: 'replace'; readonly exercise: WorkoutExercise }
@@ -54,21 +54,22 @@ export const ActiveSessionView = ({ session, history, onFinished }: Props) => {
     if (patch.isDone && ex.restSec > 0) setRest(startRest(ex.name, ex.restSec))
   }
 
+  // Finish asks at most one question. The routine offer wins; its answer never cancels the finish.
   const finish = () => {
-    const undone = countUndoneSets(session)
-    if (undone > 0 && !confirm(`${undone} set${undone === 1 ? ' is' : 's are'} not ticked and won't be saved. Finish anyway?`))
-      return
     const workout = finishSession(session)
-    if (workout.exercises.length === 0) {
+    const offer = routineSaveOffer(uid, session, routines.data ?? [])
+    if (offer) {
+      if (confirm(offer.question)) offer.apply()
+    } else if (workout.exercises.length === 0) {
       if (!confirm('No sets are ticked, so nothing goes to history. Discard this workout?')) return
-      // Asked only after the discard is confirmed, so cancelling can't create a duplicate routine on the next Finish.
-      offerRoutineSave(uid, session, routines.data ?? [])
-      setActiveSession(uid, null)
-      return
+    } else {
+      const undone = countUndoneSets(session)
+      if (undone > 0 && !confirm(`${undone} set${undone === 1 ? ' is' : 's are'} not ticked and won't be saved. Finish anyway?`))
+        return
     }
-    saveWorkout(uid, workout)
-    offerRoutineSave(uid, session, routines.data ?? [])
     setActiveSession(uid, null)
+    if (workout.exercises.length === 0) return
+    saveWorkout(uid, workout)
     onFinished()
   }
 

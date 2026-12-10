@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { EQUIPMENT, MUSCLES } from './exercises/exerciseLibrary'
-import { MAX_DURATION_SEC } from './trackLogic'
+import { MAX_DURATION_SEC } from './progress/trackLogic'
 
 export const gymTabSchema = z.enum(['workout', 'history'])
 export type GymTab = z.infer<typeof gymTabSchema>

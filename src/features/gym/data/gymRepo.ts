@@ -15,8 +15,8 @@ import {
 } from 'firebase/firestore'
 import type { z } from 'zod'
 import { db } from '@/core/firebase'
-import type { Equipment, Muscle } from './exercises/exerciseLibrary'
-import { newDay, sortRoutines, templateToRoutine } from './routineLogic'
+import type { Equipment, Muscle } from '../exercises/exerciseLibrary'
+import { newDay, sortRoutines, templateToRoutine } from '../routines/routineLogic'
 import {
   customExerciseSchema,
   legacyTemplateSchema,
@@ -26,7 +26,7 @@ import {
   type Routine,
   type RoutineDay,
   type Workout,
-} from './types'
+} from '../types'
 
 const routinesCol = (uid: string) => collection(db, 'users', uid, 'routines')
 const customExercisesCol = (uid: string) => collection(db, 'users', uid, 'customExercises')

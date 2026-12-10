@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { estimate1rm, exerciseOptions, exerciseSeries, overallStats, weeklyTotals } from '../progressLogic'
-import type { Workout, WorkoutSet } from '../types'
+import type { Workout, WorkoutSet } from '../../types'
 
 const set = (weightKg: number | null, reps = 5): WorkoutSet => ({
   id: `s${weightKg}`,

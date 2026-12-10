@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { SeriesPoint } from '../../progressLogic'
+import type { SeriesPoint } from '../../progress/progressLogic'
 
 const AXIS_TICK = { fill: 'var(--muted)', fontSize: 12 }
 

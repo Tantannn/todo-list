@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarDays, Flag, Repeat } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Flag, Repeat, StickyNote } from 'lucide-react'
 import { useState } from 'react'
 import { dueDayKey, formatDueLong, toDayKey } from '@/core/dates'
 import { PRIORITY_TEXT } from '../constants'
@@ -30,11 +30,25 @@ export const DetailHeader = ({ task, onSave, onToggle, onClose }: Props) => {
     setOpen({ kind, x: alignRight ? r.right : r.left, y: r.bottom + 4 })
   }
 
+  const back = (
+    <button type="button" onClick={onClose} aria-label="Close details" className={`${ICON_BUTTON} lg:hidden`}>
+      <ArrowLeft className="size-5" aria-hidden />
+    </button>
+  )
+
+  // Notes have no completion, date or priority.
+  if (task.kind === 'note')
+    return (
+      <header className="flex h-12 items-center gap-2 border-b border-line px-2">
+        {back}
+        <StickyNote className="ml-2 size-4 text-muted" aria-hidden />
+        <span className="text-sm text-muted">Note</span>
+      </header>
+    )
+
   return (
     <header className="flex h-12 items-center gap-1 border-b border-line px-2">
-      <button type="button" onClick={onClose} aria-label="Close details" className={`${ICON_BUTTON} lg:hidden`}>
-        <ArrowLeft className="size-5" aria-hidden />
-      </button>
+      {back}
       <PriorityCheckbox status={task.status} priority={task.priority} label={`Complete ${task.title}`} onToggle={onToggle} />
       <span className="h-4 w-px bg-line" aria-hidden />
       <button

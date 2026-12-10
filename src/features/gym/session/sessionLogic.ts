@@ -1,5 +1,5 @@
-import { matchesExercise } from './exercises/exerciseLogic'
-import { reorderById, type ExercisePick } from './routineLogic'
+import { matchesExercise } from '../exercises/exerciseLogic'
+import { reorderById, type ExercisePick } from '../routines/routineLogic'
 import {
   DEFAULT_REST_SEC,
   MAX_REST_SEC,
@@ -10,7 +10,7 @@ import {
   type Workout,
   type WorkoutExercise,
   type WorkoutSet,
-} from './types'
+} from '../types'
 
 type NewId = () => string
 const defaultId: NewId = () => crypto.randomUUID()

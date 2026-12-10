@@ -97,6 +97,7 @@ const settingsRoute = createRoute({
 const habitsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/habits',
+  validateSearch: z.object({ habit: z.string().optional() }),
   component: lazyRouteComponent(() => import('./HabitsRoute'), 'HabitsRoute'),
 })
 

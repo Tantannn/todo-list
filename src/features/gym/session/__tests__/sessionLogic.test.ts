@@ -16,7 +16,7 @@ import {
   startSession,
   updateSet,
 } from '../sessionLogic'
-import type { Routine, Workout } from '../types'
+import type { Routine, Workout } from '../../types'
 
 const counterId = () => {
   let n = 0

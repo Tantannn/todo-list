@@ -7,6 +7,7 @@ import { parseTags } from '../tags/tagLogic'
 import { createTask } from '../taskRepo'
 import { viewDefaults } from '../views/grouping'
 import type { ViewKey } from '../types'
+import { useNewItemKind } from './useNewItemKind'
 
 const mergeTags = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])]
 
@@ -19,6 +20,7 @@ type Props = {
 export const QuickAdd = ({ view, autoFocus = false }: Props) => {
   const uid = useUid()
   const lists = useLists().data ?? []
+  const kind = useNewItemKind(viewDefaults(view).listId)
   const [title, setTitle] = useState('')
   const [aiOn, setAiOn] = useState(false)
   const [pending, setPending] = useState(false)
@@ -38,6 +40,7 @@ export const QuickAdd = ({ view, autoFocus = false }: Props) => {
     const list = listName ? lists.find((l) => l.name.toLowerCase() === listName.toLowerCase()) : undefined
     createTask(uid, {
       ...rest,
+      kind,
       listId: list?.id ?? defaults.listId,
       dueDate: dueDate ?? defaults.dueDate,
       tags: mergeTags(defaults.tags, tags),
@@ -54,7 +57,7 @@ export const QuickAdd = ({ view, autoFocus = false }: Props) => {
       return
     }
     const defaults = viewDefaults(view)
-    createTask(uid, { ...defaults, title: parsed.title, tags: mergeTags(defaults.tags, parsed.tags) })
+    createTask(uid, { ...defaults, kind, title: parsed.title, tags: mergeTags(defaults.tags, parsed.tags) })
     setTitle('')
   }
 
@@ -71,7 +74,7 @@ export const QuickAdd = ({ view, autoFocus = false }: Props) => {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           readOnly={pending}
-          placeholder={aiOn ? 'e.g. "Gym every Mon 7am, high priority"' : 'Add task, #tag, press Enter to save'}
+          placeholder={aiOn ? 'e.g. "Gym every Mon 7am, high priority"' : `Add ${kind}, #tag, press Enter to save`}
           aria-label="New task title"
           enterKeyHint="done"
           className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted pointer-fine:h-10"

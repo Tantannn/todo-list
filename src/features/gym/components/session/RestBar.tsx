@@ -1,9 +1,9 @@
 import { SkipForward, Timer } from 'lucide-react'
 import { motion } from 'motion/react'
 import { useEffect } from 'react'
-import { formatDuration, restRemainingSec, type Rest } from '../../sessionLogic'
+import { formatDuration, restRemainingSec, type Rest } from '../../session/sessionLogic'
 import { REST_STEP_SEC } from '../../types'
-import { useTick } from '../../useTick'
+import { useTick } from '@/core/useTick'
 
 type Props = {
   readonly rest: Rest

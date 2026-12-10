@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { parseBoundedNumber } from '../../sessionLogic'
+import { parseBoundedNumber } from '../../session/sessionLogic'
 import {
   displayToMetres,
   distanceUnit,
@@ -8,9 +8,9 @@ import {
   parseDuration,
   type SetValues,
   type Track,
-} from '../../trackLogic'
+} from '../../progress/trackLogic'
 import { MAX_REPS } from '../../types'
-import type { WeightEntry, WeightUnit } from '../../weightLogic'
+import type { WeightEntry, WeightUnit } from '../../weight/weightLogic'
 import { NUM_INPUT } from './styles'
 import { WeightInput } from './WeightInput'
 

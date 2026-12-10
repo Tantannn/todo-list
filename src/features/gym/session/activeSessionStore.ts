@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { activeSessionSchema, type ActiveSession } from './types'
+import { activeSessionSchema, type ActiveSession } from '../types'
 
 // The in-progress workout is device-local (survives reload / app kill) and per user.
 // Memory is the source of truth; localStorage is best-effort persistence.

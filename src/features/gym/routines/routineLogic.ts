@@ -1,4 +1,4 @@
-import { findLibraryExercise, legacyExerciseId, matchesExercise } from './exercises/exerciseLogic'
+import { findLibraryExercise, legacyExerciseId, matchesExercise } from '../exercises/exerciseLogic'
 import {
   DEFAULT_REST_SEC,
   MAX_SETS,
@@ -8,7 +8,7 @@ import {
   type RoutineExercise,
   type RoutineSet,
   type WorkoutExercise,
-} from './types'
+} from '../types'
 
 type NewId = () => string
 const defaultId: NewId = () => crypto.randomUUID()

@@ -10,7 +10,7 @@ import {
   sortRoutines,
   templateToRoutine,
 } from '../routineLogic'
-import { MAX_SETS, legacyTemplateSchema, type Routine, type RoutineExercise, type WorkoutExercise } from '../types'
+import { MAX_SETS, legacyTemplateSchema, type Routine, type RoutineExercise, type WorkoutExercise } from '../../types'
 
 const ex = (sets: RoutineExercise['sets']): RoutineExercise => ({
   id: 'e',

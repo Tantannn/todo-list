@@ -1,10 +1,10 @@
 import { ChevronRight, Dumbbell } from 'lucide-react'
 import { useUid } from '@/features/auth'
-import { useActiveSession } from '../activeSessionStore'
-import { formatDuration, type SessionSource } from '../sessionLogic'
+import { useActiveSession } from '../session/activeSessionStore'
+import { formatDuration, type SessionSource } from '../session/sessionLogic'
 import type { ActiveSession, GymLocation } from '../types'
-import { useRoutines } from '../useGymData'
-import { useTick } from '../useTick'
+import { useRoutines } from '../data/useGymData'
+import { useTick } from '@/core/useTick'
 import { RoutineList } from './routines/RoutineList'
 
 type Props = {

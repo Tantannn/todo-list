@@ -138,3 +138,16 @@ export const groupTasks = (tasks: readonly Task[], today = new Date()): TaskGrou
     .map((id) => ({ id, label: GROUP_LABELS[id], tasks: buckets[id].sort(byManualOrder) }))
     .filter((g) => g.tasks.length > 0)
 }
+
+/**
+ * Only an open, top-level task with no live subtasks can become a note (notes have no checklist).
+ * A note can always become a task again.
+ */
+export const canConvert = (task: Task, hasLiveChildren: boolean): boolean =>
+  task.kind === 'note' || (task.status === 'open' && task.parentId === null && !hasLiveChildren && isLive(task))
+
+/** Becoming a note drops the date and repeat, so Today, Calendar and reminders stop showing it. */
+export const convertPatch = (task: Task, now = new Date()): TaskPatch =>
+  task.kind === 'note'
+    ? { kind: 'task', updatedAt: now.toISOString() }
+    : { kind: 'note', dueDate: null, rrule: null, updatedAt: now.toISOString() }

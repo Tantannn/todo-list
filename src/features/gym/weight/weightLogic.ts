@@ -1,4 +1,4 @@
-import { EXERCISE_LIBRARY } from './exercises/exerciseLibrary'
+import { EXERCISE_LIBRARY } from '../exercises/exerciseLibrary'
 
 // Storage is always the TOTAL load in kg. Unit and per-side entry exist only at input/display.
 export const KG_PER_LB = 0.45359237

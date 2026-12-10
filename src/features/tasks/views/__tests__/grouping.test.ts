@@ -7,6 +7,7 @@ const TODAY = new Date(2026, 11, 9, 12)
 const task = (over: Partial<Task>): Task => ({
   id: over.title ?? 'x',
   title: 'x',
+  kind: 'task',
   notes: '',
   listId: 'L1',
   sectionId: null,

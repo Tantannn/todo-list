@@ -6,6 +6,7 @@ import { isLive } from '../../taskLogic'
 import { addComment, createChildTasks, moveTaskTree, toggleTask, trashTaskTree, updateTask } from '../../taskRepo'
 import { ancestorsOf, indexChildren } from '../../tree/taskTree'
 import type { Task, TaskPatch } from '../../types'
+import { TaskContextMenu } from '../context-menu/TaskContextMenu'
 import { ChildTaskList } from './ChildTaskList'
 import { CommentList } from './CommentList'
 import { DetailFooter } from './DetailFooter'
@@ -22,6 +23,10 @@ type Props = {
   readonly onClose: () => void
 }
 
+/** Text fields keep the browser's own menu (copy/paste/spellcheck). */
+const isEditable = (el: EventTarget) =>
+  el instanceof HTMLElement && el.closest('input, textarea, select, [contenteditable="true"]') !== null
+
 const openFirst = (a: Task, b: Task) => Number(a.status !== 'open') - Number(b.status !== 'open')
 
 // Parent renders with key={task.id}, so uncontrolled inputs reset when switching tasks.
@@ -29,6 +34,8 @@ export const TaskDetail = ({ task, lists, onOpen, onClose }: Props) => {
   const uid = useUid()
   const allTasks = useTasks().data ?? []
   const commentInput = useRef<HTMLInputElement>(null)
+  const titleInput = useRef<HTMLInputElement>(null)
+  const [menu, setMenu] = useState<{ readonly x: number; readonly y: number } | null>(null)
   const [formatting, setFormatting] = useState(false)
   const [commenting, setCommenting] = useState(false)
 
@@ -46,7 +53,14 @@ export const TaskDetail = ({ task, lists, onOpen, onClose }: Props) => {
   const showComments = commenting || task.comments.length > 0
 
   return (
-    <div className="flex h-full flex-col">
+    <div
+      className="flex h-full flex-col"
+      onContextMenu={(e) => {
+        if (isEditable(e.target)) return
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
+    >
       <DetailHeader task={task} onSave={save} onToggle={() => toggleTask(uid, allTasks, task)} onClose={onClose} />
 
       <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -62,6 +76,7 @@ export const TaskDetail = ({ task, lists, onOpen, onClose }: Props) => {
         )}
         <div className="space-y-2 border-b border-line pb-4">
           <input
+            ref={titleInput}
             defaultValue={task.title}
             aria-label="Title"
             onBlur={(e) => {
@@ -82,14 +97,16 @@ export const TaskDetail = ({ task, lists, onOpen, onClose }: Props) => {
           <NotesEditor notes={task.notes} formatting={formatting} onSave={(notes) => save({ notes })} />
         </div>
 
-        <ChildTaskList
-          parentTitle={task.title}
-          subtasks={subtasks}
-          hasChildren={(id) => (childIndex.get(id)?.length ?? 0) > 0}
-          onToggle={(t) => toggleTask(uid, allTasks, t)}
-          onOpen={onOpen}
-          onAdd={(title) => createChildTasks(uid, task, [title], lastChildOrder)}
-        />
+        {task.kind === 'task' && (
+          <ChildTaskList
+            parentTitle={task.title}
+            subtasks={subtasks}
+            hasChildren={(id) => (childIndex.get(id)?.length ?? 0) > 0}
+            onToggle={(t) => toggleTask(uid, allTasks, t)}
+            onOpen={onOpen}
+            onAdd={(title) => createChildTasks(uid, task, [title], lastChildOrder)}
+          />
+        )}
         {ai.pending && <p className="text-sm text-muted">Breaking down with AI…</p>}
         {ai.error && (
           <p role="alert" className="text-sm text-danger">
@@ -123,6 +140,16 @@ export const TaskDetail = ({ task, lists, onOpen, onClose }: Props) => {
         onBreakdown={ai.run}
         onDelete={remove}
       />
+      {menu && (
+        <TaskContextMenu
+          task={task}
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          onRename={() => titleInput.current?.select()}
+          onDeleted={onClose}
+        />
+      )}
     </div>
   )
 }

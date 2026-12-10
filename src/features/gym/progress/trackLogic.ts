@@ -1,5 +1,5 @@
-import { EXERCISE_LIBRARY } from './exercises/exerciseLibrary'
-import { formatTotal, type WeightEntry, type WeightUnit } from './weightLogic'
+import { EXERCISE_LIBRARY } from '../exercises/exerciseLibrary'
+import { formatTotal, type WeightEntry, type WeightUnit } from '../weight/weightLogic'
 
 /** Which fields a set records. Storage units: kg, seconds, metres. */
 export type Track = 'weightReps' | 'reps' | 'duration' | 'distanceDuration'

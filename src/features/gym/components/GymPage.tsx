@@ -2,8 +2,8 @@ import { Menu, Plus } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useState } from 'react'
 import { useUid } from '@/features/auth'
-import { getActiveSession, setActiveSession } from '../activeSessionStore'
-import { startSession, type SessionSource } from '../sessionLogic'
+import { getActiveSession, setActiveSession } from '../session/activeSessionStore'
+import { startSession, type SessionSource } from '../session/sessionLogic'
 import type { GymLocation, GymTab } from '../types'
 import { GymPanel } from './GymPanel'
 import { WeightSettings } from './WeightSettings'
@@ -60,7 +60,7 @@ export const GymPage = ({ tab, location, onNavigate, onMenu }: Props) => {
             type="button"
             onClick={onMenu}
             aria-label="Toggle sidebar"
-            className="flex size-11 items-center justify-center rounded-lg hover:bg-surface-2"
+            className="flex size-11 lg:hidden items-center justify-center rounded-lg hover:bg-surface-2"
           >
             <Menu className="size-5" aria-hidden />
           </button>

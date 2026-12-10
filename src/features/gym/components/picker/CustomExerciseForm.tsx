@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { useUid } from '@/features/auth'
 import { EQUIPMENT, MUSCLES, type Equipment, type Muscle } from '../../exercises/exerciseLibrary'
 import { EQUIPMENT_LABEL, MUSCLE_LABEL } from '../../exercises/exerciseLogic'
-import { createCustomExercise } from '../../gymRepo'
+import { createCustomExercise } from '../../data/gymRepo'
 import type { CustomExercise } from '../../types'
 
 type Props = {

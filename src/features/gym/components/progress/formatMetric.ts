@@ -1,6 +1,6 @@
-import type { MetricKind } from '../../progressLogic'
-import { distanceUnit, formatDuration, metresToDisplay } from '../../trackLogic'
-import { formatTotal, type WeightUnit } from '../../weightLogic'
+import type { MetricKind } from '../../progress/progressLogic'
+import { distanceUnit, formatDuration, metresToDisplay } from '../../progress/trackLogic'
+import { formatTotal, type WeightUnit } from '../../weight/weightLogic'
 
 /** Stored value (kg / count / seconds / metres) -> label in the user's units. */
 export const formatMetric = (kind: MetricKind, value: number, unit: WeightUnit): string => {

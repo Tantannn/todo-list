@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import { LocalNotifications } from '@capacitor/local-notifications'
-import { DAILY_REMINDER_ID, isTaskReminderId, parseTime, type PlannedReminder } from './reminderLogic'
+import { DAILY_REMINDER_ID, isHabitReminderId, isTaskReminderId, parseTime, type PlannedReminder } from './reminderLogic'
 
 // Local notifications only exist in the native app; on the web every call is a no-op.
 export const remindersSupported = (): boolean => Capacitor.isNativePlatform()
@@ -39,15 +39,15 @@ export const cancelDailyReminder = async (): Promise<void> => {
   await LocalNotifications.cancel({ notifications: [{ id: DAILY_REMINDER_ID }] })
 }
 
-/** Reconciles pending task notifications with the plan: cancel stale ones, (re)schedule the rest. */
-export const syncTaskReminders = async (plan: readonly PlannedReminder[]): Promise<void> => {
+/** Reconciles the pending notifications in one id block with the plan: cancel stale ones, (re)schedule the rest. */
+const reconcile = async (plan: readonly PlannedReminder[], owns: (id: number) => boolean): Promise<void> => {
   if (!remindersSupported() || !(await hasPermission())) return
   const wanted = new Set(plan.map((r) => r.id))
   const { notifications: pending } = await LocalNotifications.getPending()
-  const stale = pending.filter((p) => isTaskReminderId(p.id) && !wanted.has(p.id))
+  const stale = pending.filter((p) => owns(p.id) && !wanted.has(p.id))
   if (stale.length) await LocalNotifications.cancel({ notifications: stale.map((p) => ({ id: p.id })) })
   if (!plan.length) return
-  // Scheduling an existing id replaces it, so edited due times just overwrite.
+  // Scheduling an existing id replaces it, so edited times just overwrite.
   await LocalNotifications.schedule({
     notifications: plan.map((r) => ({
       id: r.id,
@@ -57,3 +57,6 @@ export const syncTaskReminders = async (plan: readonly PlannedReminder[]): Promi
     })),
   })
 }
+
+export const syncTaskReminders = (plan: readonly PlannedReminder[]) => reconcile(plan, isTaskReminderId)
+export const syncHabitReminders = (plan: readonly PlannedReminder[]) => reconcile(plan, isHabitReminderId)

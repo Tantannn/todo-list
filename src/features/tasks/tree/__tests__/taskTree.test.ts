@@ -5,6 +5,7 @@ import type { Task } from '../../types'
 const task = (id: string, over: Partial<Task> = {}): Task => ({
   id,
   title: id,
+  kind: 'task',
   notes: '',
   listId: null,
   sectionId: null,

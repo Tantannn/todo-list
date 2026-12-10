@@ -5,10 +5,10 @@ import {
   METRIC_INFO,
   METRICS_FOR,
   type ExerciseMetric,
-} from '../../progressLogic'
-import { trackFor } from '../../trackLogic'
+} from '../../progress/progressLogic'
+import { trackFor } from '../../progress/trackLogic'
 import type { Workout } from '../../types'
-import { useWeightPrefs } from '../../weightPrefs'
+import { useWeightPrefs } from '../../weight/weightPrefs'
 import { formatMetric } from './formatMetric'
 import { MetricToggle } from './MetricToggle'
 import { TrendChart } from './TrendChart'

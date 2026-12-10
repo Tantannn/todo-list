@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { completedInView, completionPatch, expiredTrash, filterForView, groupTasks, reschedulePatch, skipPatch, wontDoPatch } from '../taskLogic'
+import { canConvert, completedInView, completionPatch, convertPatch, expiredTrash, filterForView, groupTasks, reschedulePatch, skipPatch, wontDoPatch } from '../taskLogic'
 import { taskSchema, type Task } from '../types'
 
 const TODAY = new Date(2026, 11, 9, 12)
@@ -7,6 +7,7 @@ const TODAY = new Date(2026, 11, 9, 12)
 const task = (over: Partial<Task>): Task => ({
   id: over.title ?? 'x',
   title: 'x',
+  kind: 'task',
   notes: '',
   listId: null,
   sectionId: null,
@@ -177,5 +178,33 @@ describe('hidden lists', () => {
     const hiddenLists = new Set(['H'])
     expect(filterForView([t], { kind: 'smart', view: 'today' }, { today: TODAY, hiddenLists })).toEqual([])
     expect(filterForView([t], { kind: 'list', listId: 'H' }, { today: TODAY, hiddenLists })).toHaveLength(1)
+  })
+})
+
+describe('convert to note', () => {
+  it('allows open top-level tasks without live subtasks', () => {
+    expect(canConvert(task({}), false)).toBe(true)
+    expect(canConvert(task({}), true)).toBe(false)
+    expect(canConvert(task({ parentId: 'p' }), false)).toBe(false)
+    expect(canConvert(task({ status: 'completed' }), false)).toBe(false)
+    expect(canConvert(task({ deletedAt: '2026-12-01T00:00:00Z' }), false)).toBe(false)
+  })
+  it('a note can always go back to a task', () => {
+    expect(canConvert(task({ kind: 'note' }), true)).toBe(true)
+  })
+  it('drops date and repeat when becoming a note, keeps nothing extra going back', () => {
+    const now = new Date('2026-12-10T00:00:00Z')
+    expect(convertPatch(task({ dueDate: '2026-12-10', rrule: 'FREQ=DAILY' }), now)).toEqual({
+      kind: 'note',
+      dueDate: null,
+      rrule: null,
+      updatedAt: now.toISOString(),
+    })
+    expect(convertPatch(task({ kind: 'note' }), now)).toEqual({ kind: 'task', updatedAt: now.toISOString() })
+  })
+  it('old docs without kind parse as tasks', () => {
+    const raw: Record<string, unknown> = { ...task({}) }
+    delete raw.kind
+    expect(taskSchema.parse(raw).kind).toBe('task')
   })
 })

@@ -39,7 +39,7 @@ export const SettingsPage = ({ onMenu }: Props) => {
           type="button"
           onClick={onMenu}
           aria-label="Toggle sidebar"
-          className="flex size-11 items-center justify-center rounded-lg hover:bg-surface-2"
+          className="flex size-11 lg:hidden items-center justify-center rounded-lg hover:bg-surface-2"
         >
           <Menu className="size-5" aria-hidden />
         </button>

@@ -4,6 +4,7 @@ import { useUid } from '@/features/auth'
 import type { TaskDefaults } from '../../views/grouping'
 import { parseTags } from '../../tags/tagLogic'
 import { createTask } from '../../taskRepo'
+import { useNewItemKind } from '../useNewItemKind'
 
 type Props = {
   readonly label: string
@@ -17,6 +18,7 @@ type Props = {
 export const GroupQuickAdd = ({ label, defaults, topSortOrder, onClose }: Props) => {
   const uid = useUid()
   const [title, setTitle] = useState('')
+  const kind = useNewItemKind(defaults.listId)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -24,6 +26,7 @@ export const GroupQuickAdd = ({ label, defaults, topSortOrder, onClose }: Props)
     if (!parsed.title) return
     createTask(uid, {
       ...defaults,
+      kind,
       title: parsed.title,
       tags: [...new Set([...defaults.tags, ...parsed.tags])],
       sortOrder: (topSortOrder ?? Date.now()) - 1,
@@ -44,8 +47,8 @@ export const GroupQuickAdd = ({ label, defaults, topSortOrder, onClose }: Props)
           onClose()
         }}
         onBlur={() => title.trim() === '' && onClose()}
-        placeholder="Add task, press Enter to save"
-        aria-label={`New task in ${label}`}
+        placeholder={`Add ${kind}, press Enter to save`}
+        aria-label={`New ${kind} in ${label}`}
         enterKeyHint="done"
         className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
       />

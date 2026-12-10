@@ -1,6 +1,6 @@
-import { matchesExercise, normalizeExerciseName } from './exercises/exerciseLogic'
+import { matchesExercise, normalizeExerciseName } from '../exercises/exerciseLogic'
 import type { SetValues, Track } from './trackLogic'
-import type { ExerciseRef, Workout } from './types'
+import type { ExerciseRef, Workout } from '../types'
 
 export type ExerciseOption = ExerciseRef & { readonly key: string }
 

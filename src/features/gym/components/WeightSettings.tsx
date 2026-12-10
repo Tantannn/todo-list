@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { formatTotal, unitToKg, type WeightUnit } from '../weightLogic'
-import { setWeightPrefs, useWeightPrefs } from '../weightPrefs'
+import { formatTotal, unitToKg, type WeightUnit } from '../weight/weightLogic'
+import { setWeightPrefs, useWeightPrefs } from '../weight/weightPrefs'
 
 const UNITS = ['kg', 'lb'] as const satisfies readonly WeightUnit[]
 

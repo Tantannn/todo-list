@@ -1,31 +1,43 @@
-import { createRoutine, updateRoutine } from '../../gymRepo'
-import { exercisesNotInDay, fromWorkoutExercises, newDay, patchDay } from '../../routineLogic'
+import { createRoutine, updateRoutine } from '../../data/gymRepo'
+import { exercisesNotInDay, fromWorkoutExercises, newDay, patchDay } from '../../routines/routineLogic'
 import type { ActiveSession, Routine } from '../../types'
 
+export type RoutineSaveOffer = { readonly question: string; readonly apply: () => void }
+
 /**
- * Runs on Finish. Routine workout: offer to append exercises the day didn't have.
- * Empty workout: offer to save it as a new routine. Sets as they stand become the targets.
+ * What Finish should offer, if anything. Routine workout: append exercises the day didn't have.
+ * Empty workout: save it as a new routine. Sets as they stand become the targets.
  */
-export const offerRoutineSave = (uid: string, session: ActiveSession, routines: readonly Routine[]) => {
-  if (session.exercises.length === 0) return
+export const routineSaveOffer = (
+  uid: string,
+  session: ActiveSession,
+  routines: readonly Routine[],
+): RoutineSaveOffer | null => {
+  if (session.exercises.length === 0) return null
 
   if (session.routineId === null) {
-    if (!confirm(`Save "${session.name}" as a new routine?`)) return
-    const day = { ...newDay('Day 1'), exercises: fromWorkoutExercises(session.exercises) }
-    createRoutine(uid, session.name, [day])
-    return
+    return {
+      question: `Save "${session.name}" as a new routine?`,
+      apply: () => {
+        const day = { ...newDay('Day 1'), exercises: fromWorkoutExercises(session.exercises) }
+        createRoutine(uid, session.name, [day])
+      },
+    }
   }
 
   // Routine or day deleted mid-workout: nothing to update.
   const routine = routines.find((r) => r.id === session.routineId)
   const day = routine?.days.find((d) => d.id === session.dayId)
-  if (!routine || !day) return
+  if (!routine || !day) return null
 
   const added = exercisesNotInDay(day, session.exercises)
-  if (added.length === 0) return
+  if (added.length === 0) return null
   const names = added.map((e) => e.name).join(', ')
-  if (!confirm(`Add ${names} to ${routine.name} · ${day.name}?`)) return
-  updateRoutine(uid, routine.id, {
-    days: patchDay(routine.days, day.id, { exercises: [...day.exercises, ...fromWorkoutExercises(added)] }),
-  })
+  return {
+    question: `Add ${names} to ${routine.name} · ${day.name}?`,
+    apply: () =>
+      updateRoutine(uid, routine.id, {
+        days: patchDay(routine.days, day.id, { exercises: [...day.exercises, ...fromWorkoutExercises(added)] }),
+      }),
+  }
 }

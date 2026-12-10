@@ -1,7 +1,7 @@
 import { useUid } from '@/features/auth'
-import { useActiveSession } from '../activeSessionStore'
+import { useActiveSession } from '../session/activeSessionStore'
 import type { GymLocation } from '../types'
-import { useRoutines, useWorkouts } from '../useGymData'
+import { useRoutines, useWorkouts } from '../data/useGymData'
 import { DayEditor } from './routines/DayEditor'
 import { ActiveSessionView } from './session/ActiveSessionView'
 

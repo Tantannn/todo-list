@@ -1,8 +1,8 @@
 import { Trash2 } from 'lucide-react'
 import { useUid } from '@/features/auth'
-import { deleteWorkout } from '../gymRepo'
-import { formatDuration, formatSet } from '../sessionLogic'
-import { useWorkouts } from '../useGymData'
+import { deleteWorkout } from '../data/gymRepo'
+import { formatDuration, formatSet } from '../session/sessionLogic'
+import { useWorkouts } from '../data/useGymData'
 import { ProgressSection } from './progress/ProgressSection'
 
 const formatDate = (iso: string) =>
